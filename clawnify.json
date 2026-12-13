@@ -1,0 +1,83 @@
+{
+  "$schema": "https://app.clawnify.com/schema/v1/clawnify.json",
+  "version": 1,
+  "name": "Shop",
+  "description": "A fast, editorial storefront powered by the Shopify Storefront API. Browse collections, filter variants, manage a persistent cart, and hand off checkout to Shopify — with an agent-ready /store/llms.txt catalog and a built-in demo mode before you connect your store.",
+  "icon": "icon.svg",
+  "tags": [
+    "ecommerce",
+    "shopify",
+    "storefront",
+    "retail",
+    "merch"
+  ],
+  "template": {
+    "displayName": "Online shop",
+    "category": "Commerce"
+  },
+  "app": {
+    "framework": "react+hono",
+    "database": true,
+    "storage": false
+  },
+  "env": {
+    "optional": [
+      "SHOPIFY_STORE_DOMAIN",
+      "SHOPIFY_STOREFRONT_TOKEN"
+    ]
+  },
+  "api": {
+    "public_routes": [
+      {
+        "path": "/store",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/store/**",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/api/public/store/**",
+        "methods": [
+          "GET",
+          "POST",
+          "PATCH",
+          "DELETE",
+          "OPTIONS"
+        ]
+      }
+    ],
+    "server_routes": [
+      "/store/llms.txt"
+    ]
+  },
+  "deploy": {
+    "subtitle": "Editorial Shopify storefront with instant cart, Shop Pay handoff, and agent-ready catalog.",
+    "prompts": [
+      {
+        "key": "store_name",
+        "label": "What is your store called?",
+        "placeholder": "Acme Supply",
+        "type": "text",
+        "required": true
+      },
+      {
+        "key": "shopify_domain",
+        "label": "Your Shopify store domain (optional — leave blank for demo mode)",
+        "placeholder": "acme-supply.myshopify.com",
+        "type": "text"
+      },
+      {
+        "key": "announcement",
+        "label": "Top announcement bar message",
+        "placeholder": "Free shipping on orders over $100",
+        "type": "text"
+      }
+    ]
+  },
+  "agent": "agent.md"
+}
