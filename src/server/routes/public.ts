@@ -19,15 +19,24 @@ import {
   isShopifyConfigured,
   listDemoCollections,
   listDemoProducts,
-  resolvePublicOrgId,
   updateDemoCartLine,
 } from "../store.js";
+
+const CATALOG_CACHE = "public, max-age=30, stale-while-revalidate=300";
 
 function formatPrice(cents: number, currency = "USD"): string {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency,
   }).format(cents / 100);
+}
+
+function requestIp(headers: Headers): string | undefined {
+  return (
+    headers.get("CF-Connecting-IP") ||
+    headers.get("X-Forwarded-For")?.split(",")[0]?.trim() ||
+    undefined
+  );
 }
 
 export function registerPublic(app: App) {
@@ -43,69 +52,83 @@ export function registerPublic(app: App) {
 
   // Storefront bootstrap (branding + collections, never credentials)
   app.get("/api/public/store/bootstrap", async (c) => {
-    const org = await resolvePublicOrgId(c.env);
-    const settings = await getSettings(org, c.env);
+    const settings = await getSettings(c.env);
     const live = isShopifyConfigured(settings);
+    const ip = requestIp(c.req.raw.headers);
 
     const collections = live
-      ? await fetchShopifyCollections(settings.shopifyDomain, settings.shopifyStorefrontToken)
-      : await listDemoCollections(org);
+      ? await fetchShopifyCollections(settings.shopifyDomain, settings.shopifyStorefrontToken, ip)
+      : await listDemoCollections();
 
-    return c.json({
-      storeName: settings.storeName,
-      tagline: settings.tagline,
-      announcement: settings.announcement,
-      mode: live ? "shopify" : "demo",
-      freeShippingThresholdCents: settings.freeShippingThresholdCents,
-      currency: settings.currency,
-      featuredCollection: settings.featuredCollection,
-      collections,
-    });
+    return c.json(
+      {
+        storeName: settings.storeName,
+        tagline: settings.tagline,
+        announcement: settings.announcement,
+        mode: live ? "shopify" : "demo",
+        freeShippingThresholdCents: settings.freeShippingThresholdCents,
+        currency: settings.currency,
+        featuredCollection: settings.featuredCollection,
+        collections,
+      },
+      200,
+      { "Cache-Control": CATALOG_CACHE },
+    );
   });
 
   // Product list with optional collection + search query
   app.get("/api/public/store/products", async (c) => {
-    const org = await resolvePublicOrgId(c.env);
-    const settings = await getSettings(org, c.env);
+    const settings = await getSettings(c.env);
     const live = isShopifyConfigured(settings);
     const collection = c.req.query("collection") || undefined;
     const query = c.req.query("q") || undefined;
+    const ip = requestIp(c.req.raw.headers);
 
     const products = live
       ? await fetchShopifyProducts(settings.shopifyDomain, settings.shopifyStorefrontToken, {
           collection,
           query,
+          buyerIp: ip,
         })
-      : await listDemoProducts(org, { collection, query });
+      : await listDemoProducts({ collection, query });
 
-    return c.json({ mode: live ? "shopify" : "demo", products });
+    return c.json(
+      { mode: live ? "shopify" : "demo", products },
+      200,
+      { "Cache-Control": CATALOG_CACHE },
+    );
   });
 
   // Single product by handle
   app.get("/api/public/store/products/:handle", async (c) => {
     const handle = c.req.param("handle");
-    const org = await resolvePublicOrgId(c.env);
-    const settings = await getSettings(org, c.env);
+    const settings = await getSettings(c.env);
     const live = isShopifyConfigured(settings);
+    const ip = requestIp(c.req.raw.headers);
 
     const product = live
       ? await fetchShopifyProductByHandle(
           settings.shopifyDomain,
           settings.shopifyStorefrontToken,
           handle,
+          ip,
         )
-      : await getDemoProductByHandle(org, handle);
+      : await getDemoProductByHandle(handle);
 
     if (!product) return c.json({ error: "Product not found" }, 404);
-    return c.json({ mode: live ? "shopify" : "demo", product });
+    return c.json(
+      { mode: live ? "shopify" : "demo", product },
+      200,
+      { "Cache-Control": CATALOG_CACHE },
+    );
   });
 
   // Fetch or create cart
   app.get("/api/public/store/cart", async (c) => {
     const cartId = c.req.query("cartId") || "";
-    const org = await resolvePublicOrgId(c.env);
-    const settings = await getSettings(org, c.env);
+    const settings = await getSettings(c.env);
     const live = isShopifyConfigured(settings);
+    const ip = requestIp(c.req.raw.headers);
 
     if (live) {
       if (cartId && cartId.startsWith("gid://shopify/Cart/")) {
@@ -113,6 +136,7 @@ export function registerPublic(app: App) {
           settings.shopifyDomain,
           settings.shopifyStorefrontToken,
           cartId,
+          ip,
         );
         if (existing) return c.json(existing);
       }
@@ -120,11 +144,12 @@ export function registerPublic(app: App) {
         settings.shopifyDomain,
         settings.shopifyStorefrontToken,
         [],
+        ip,
       );
       return c.json(created);
     }
 
-    const demoCart = await getOrCreateDemoCart(org, cartId || undefined);
+    const demoCart = await getOrCreateDemoCart(cartId || undefined);
     return c.json(demoCart);
   });
 
@@ -139,9 +164,9 @@ export function registerPublic(app: App) {
     const quantity = Math.max(1, Math.min(99, Number(body.quantity) || 1));
     if (!variantId) return c.json({ error: "variantId is required" }, 400);
 
-    const org = await resolvePublicOrgId(c.env);
-    const settings = await getSettings(org, c.env);
+    const settings = await getSettings(c.env);
     const live = isShopifyConfigured(settings);
+    const ip = requestIp(c.req.raw.headers);
 
     if (live) {
       const cart =
@@ -151,16 +176,18 @@ export function registerPublic(app: App) {
               settings.shopifyStorefrontToken,
               body.cartId,
               [{ merchandiseId: variantId, quantity }],
+              ip,
             )
           : await createShopifyCart(
               settings.shopifyDomain,
               settings.shopifyStorefrontToken,
               [{ merchandiseId: variantId, quantity }],
+              ip,
             );
       return c.json(cart);
     }
 
-    const cart = await addDemoCartLine(org, body.cartId ?? "", variantId, quantity);
+    const cart = await addDemoCartLine(body.cartId ?? "", variantId, quantity);
     return c.json(cart);
   });
 
@@ -176,9 +203,9 @@ export function registerPublic(app: App) {
     }
     const quantity = Math.max(0, Math.min(99, Number(body.quantity) || 0));
 
-    const org = await resolvePublicOrgId(c.env);
-    const settings = await getSettings(org, c.env);
+    const settings = await getSettings(c.env);
     const live = isShopifyConfigured(settings);
+    const ip = requestIp(c.req.raw.headers);
 
     if (live) {
       const cart =
@@ -188,17 +215,19 @@ export function registerPublic(app: App) {
               settings.shopifyStorefrontToken,
               body.cartId,
               [body.lineId],
+              ip,
             )
           : await updateShopifyCartLines(
               settings.shopifyDomain,
               settings.shopifyStorefrontToken,
               body.cartId,
               [{ id: body.lineId, quantity }],
+              ip,
             );
       return c.json(cart);
     }
 
-    const cart = await updateDemoCartLine(org, body.cartId, body.lineId, quantity);
+    const cart = await updateDemoCartLine(body.cartId, body.lineId, quantity);
     return c.json(cart);
   });
 
@@ -209,9 +238,9 @@ export function registerPublic(app: App) {
       return c.json({ error: "cartId and lineId are required" }, 400);
     }
 
-    const org = await resolvePublicOrgId(c.env);
-    const settings = await getSettings(org, c.env);
+    const settings = await getSettings(c.env);
     const live = isShopifyConfigured(settings);
+    const ip = requestIp(c.req.raw.headers);
 
     if (live) {
       const cart = await removeShopifyCartLines(
@@ -219,11 +248,12 @@ export function registerPublic(app: App) {
         settings.shopifyStorefrontToken,
         body.cartId,
         [body.lineId],
+        ip,
       );
       return c.json(cart);
     }
 
-    const cart = await updateDemoCartLine(org, body.cartId, body.lineId, 0);
+    const cart = await updateDemoCartLine(body.cartId, body.lineId, 0);
     return c.json(cart);
   });
 
@@ -236,15 +266,16 @@ export function registerPublic(app: App) {
     };
     if (!body.cartId) return c.json({ error: "cartId is required" }, 400);
 
-    const org = await resolvePublicOrgId(c.env);
-    const settings = await getSettings(org, c.env);
+    const settings = await getSettings(c.env);
     const live = isShopifyConfigured(settings);
+    const ip = requestIp(c.req.raw.headers);
 
     if (live) {
       const cart = await fetchShopifyCart(
         settings.shopifyDomain,
         settings.shopifyStorefrontToken,
         body.cartId,
+        ip,
       );
       if (!cart || !cart.checkoutUrl) {
         return c.json({ error: "Shopify cart not found or empty" }, 404);
@@ -254,24 +285,27 @@ export function registerPublic(app: App) {
 
     const customerName = body.customerName?.trim() || "Demo Customer";
     const customerEmail = body.customerEmail?.trim() || "customer@example.com";
-    const order = await createDemoOrder(org, body.cartId, customerName, customerEmail);
+    const order = await createDemoOrder(body.cartId, customerName, customerEmail);
     return c.json({ mode: "demo", order });
   });
 
   // Agent-ready catalog (AEO / GEO, inspired by vercel.shop/llms.txt)
   app.get("/store/llms.txt", async (c) => {
-    const org = await resolvePublicOrgId(c.env);
-    const settings = await getSettings(org, c.env);
+    const settings = await getSettings(c.env);
     const live = isShopifyConfigured(settings);
     const origin = new URL(c.req.url).origin;
+    const ip = requestIp(c.req.raw.headers);
 
     const [collections, products] = await Promise.all([
       live
-        ? fetchShopifyCollections(settings.shopifyDomain, settings.shopifyStorefrontToken)
-        : listDemoCollections(org),
+        ? fetchShopifyCollections(settings.shopifyDomain, settings.shopifyStorefrontToken, ip)
+        : listDemoCollections(),
       live
-        ? fetchShopifyProducts(settings.shopifyDomain, settings.shopifyStorefrontToken, { limit: 50 })
-        : listDemoProducts(org),
+        ? fetchShopifyProducts(settings.shopifyDomain, settings.shopifyStorefrontToken, {
+            limit: 50,
+            buyerIp: ip,
+          })
+        : listDemoProducts(),
     ]);
 
     const lines: string[] = [
@@ -283,7 +317,9 @@ export function registerPublic(app: App) {
       `Storefront: ${origin}/store`,
       "",
       "## Collections",
-      ...collections.map((col) => `- [${col.title}](${origin}/store?collection=${col.handle}): ${col.description || col.handle}`),
+      ...collections.map(
+        (col) => `- [${col.title}](${origin}/store?collection=${col.handle}): ${col.description || col.handle}`,
+      ),
       "",
       "## Products",
       ...products.flatMap((p) => [

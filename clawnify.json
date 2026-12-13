@@ -41,6 +41,12 @@
         ]
       },
       {
+        "path": "/assets/**",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
         "path": "/api/public/store/**",
         "methods": [
           "GET",

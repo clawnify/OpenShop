@@ -1,5 +1,6 @@
-// Typed Shopify Storefront GraphQL client (2025-01).
-// Works identically on Cloudflare Workers and Node/Vitest.
+// Typed Shopify Storefront GraphQL client (2026-10).
+// Supports both public Storefront tokens (X-Shopify-Storefront-Access-Token)
+// and private delegate tokens (Shopify-Storefront-Private-Token + Buyer IP).
 
 export interface ShopVariant {
   id: string;
@@ -67,25 +68,38 @@ export function normalizeShopifyDomain(raw: string): string {
   return cleaned.includes(".") ? cleaned : `${cleaned}.myshopify.com`;
 }
 
-const API_VERSION = "2025-01";
+export const SHOPIFY_API_VERSION = "2026-10";
+
+function buildShopifyHeaders(token: string, buyerIp?: string): Record<string, string> {
+  const trimmed = token.trim();
+  const isPrivate = trimmed.startsWith("shpat_");
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (isPrivate) {
+    headers["Shopify-Storefront-Private-Token"] = trimmed;
+    if (buyerIp) headers["Shopify-Storefront-Buyer-IP"] = buyerIp;
+  } else {
+    headers["X-Shopify-Storefront-Access-Token"] = trimmed;
+  }
+  return headers;
+}
 
 async function shopifyGraphql<T>(
   domain: string,
   token: string,
   query: string,
   variables: Record<string, unknown> = {},
+  buyerIp?: string,
 ): Promise<T> {
   const host = normalizeShopifyDomain(domain);
   if (!host || !token.trim()) {
     throw new Error("Shopify domain and Storefront access token are required.");
   }
 
-  const res = await fetch(`https://${host}/api/${API_VERSION}/graphql.json`, {
+  const res = await fetch(`https://${host}/api/${SHOPIFY_API_VERSION}/graphql.json`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Shopify-Storefront-Access-Token": token.trim(),
-    },
+    headers: buildShopifyHeaders(token, buyerIp),
     body: JSON.stringify({ query, variables }),
   });
 
@@ -191,7 +205,11 @@ const PRODUCT_FIELDS = `
   }
 `;
 
-export async function testShopifyConnection(domain: string, token: string): Promise<{
+export async function testShopifyConnection(
+  domain: string,
+  token: string,
+  buyerIp?: string,
+): Promise<{
   name: string;
   primaryDomainUrl: string;
   currencyCode: string;
@@ -212,6 +230,8 @@ export async function testShopifyConnection(domain: string, token: string): Prom
         paymentSettings { currencyCode }
       }
     }`,
+    {},
+    buyerIp,
   );
   return {
     name: data.shop.name,
@@ -220,7 +240,11 @@ export async function testShopifyConnection(domain: string, token: string): Prom
   };
 }
 
-export async function fetchShopifyCollections(domain: string, token: string): Promise<ShopCollection[]> {
+export async function fetchShopifyCollections(
+  domain: string,
+  token: string,
+  buyerIp?: string,
+): Promise<ShopCollection[]> {
   const data = await shopifyGraphql<{
     collections: { nodes: { id: string; handle: string; title: string; description: string }[] };
   }>(
@@ -231,6 +255,8 @@ export async function fetchShopifyCollections(domain: string, token: string): Pr
         nodes { id handle title description }
       }
     }`,
+    {},
+    buyerIp,
   );
   return data.collections.nodes;
 }
@@ -238,7 +264,7 @@ export async function fetchShopifyCollections(domain: string, token: string): Pr
 export async function fetchShopifyProducts(
   domain: string,
   token: string,
-  opts: { collection?: string; query?: string; limit?: number } = {},
+  opts: { collection?: string; query?: string; limit?: number; buyerIp?: string } = {},
 ): Promise<ShopProduct[]> {
   const first = Math.min(50, Math.max(1, opts.limit ?? 24));
   if (opts.collection && opts.collection !== "all") {
@@ -255,6 +281,7 @@ export async function fetchShopifyProducts(
         }
       }`,
       { handle: opts.collection, first },
+      opts.buyerIp,
     );
     const nodes = data.collection?.products.nodes ?? [];
     const mapped = nodes.map((n) => mapProduct(n, opts.collection));
@@ -278,6 +305,7 @@ export async function fetchShopifyProducts(
       }
     }`,
     { first, query: opts.query?.trim() || null },
+    opts.buyerIp,
   );
   return data.products.nodes.map((n) => mapProduct(n));
 }
@@ -286,6 +314,7 @@ export async function fetchShopifyProductByHandle(
   domain: string,
   token: string,
   handle: string,
+  buyerIp?: string,
 ): Promise<ShopProduct | null> {
   const data = await shopifyGraphql<{ product: RawProductNode | null }>(
     domain,
@@ -294,6 +323,7 @@ export async function fetchShopifyProductByHandle(
       product(handle: $handle) { ${PRODUCT_FIELDS} }
     }`,
     { handle },
+    buyerIp,
   );
   return data.product ? mapProduct(data.product) : null;
 }
@@ -375,6 +405,7 @@ export async function createShopifyCart(
   domain: string,
   token: string,
   lines: { merchandiseId: string; quantity: number }[] = [],
+  buyerIp?: string,
 ): Promise<ShopCart> {
   const data = await shopifyGraphql<{
     cartCreate: { cart: RawCart | null; userErrors: { message: string }[] };
@@ -388,6 +419,7 @@ export async function createShopifyCart(
       }
     }`,
     { input: { lines } },
+    buyerIp,
   );
   if (data.cartCreate.userErrors.length > 0) {
     throw new Error(data.cartCreate.userErrors.map((e) => e.message).join("; "));
@@ -396,7 +428,12 @@ export async function createShopifyCart(
   return mapCart(data.cartCreate.cart);
 }
 
-export async function fetchShopifyCart(domain: string, token: string, cartId: string): Promise<ShopCart | null> {
+export async function fetchShopifyCart(
+  domain: string,
+  token: string,
+  cartId: string,
+  buyerIp?: string,
+): Promise<ShopCart | null> {
   const data = await shopifyGraphql<{ cart: RawCart | null }>(
     domain,
     token,
@@ -404,6 +441,7 @@ export async function fetchShopifyCart(domain: string, token: string, cartId: st
       cart(id: $id) { ${CART_FIELDS} }
     }`,
     { id: cartId },
+    buyerIp,
   );
   return data.cart ? mapCart(data.cart) : null;
 }
@@ -413,6 +451,7 @@ export async function addShopifyCartLines(
   token: string,
   cartId: string,
   lines: { merchandiseId: string; quantity: number }[],
+  buyerIp?: string,
 ): Promise<ShopCart> {
   const data = await shopifyGraphql<{
     cartLinesAdd: { cart: RawCart | null; userErrors: { message: string }[] };
@@ -426,6 +465,7 @@ export async function addShopifyCartLines(
       }
     }`,
     { cartId, lines },
+    buyerIp,
   );
   if (data.cartLinesAdd.userErrors.length > 0) {
     throw new Error(data.cartLinesAdd.userErrors.map((e) => e.message).join("; "));
@@ -439,6 +479,7 @@ export async function updateShopifyCartLines(
   token: string,
   cartId: string,
   lines: { id: string; quantity: number }[],
+  buyerIp?: string,
 ): Promise<ShopCart> {
   const data = await shopifyGraphql<{
     cartLinesUpdate: { cart: RawCart | null; userErrors: { message: string }[] };
@@ -452,6 +493,7 @@ export async function updateShopifyCartLines(
       }
     }`,
     { cartId, lines },
+    buyerIp,
   );
   if (data.cartLinesUpdate.userErrors.length > 0) {
     throw new Error(data.cartLinesUpdate.userErrors.map((e) => e.message).join("; "));
@@ -465,6 +507,7 @@ export async function removeShopifyCartLines(
   token: string,
   cartId: string,
   lineIds: string[],
+  buyerIp?: string,
 ): Promise<ShopCart> {
   const data = await shopifyGraphql<{
     cartLinesRemove: { cart: RawCart | null; userErrors: { message: string }[] };
@@ -478,6 +521,7 @@ export async function removeShopifyCartLines(
       }
     }`,
     { cartId, lineIds },
+    buyerIp,
   );
   if (data.cartLinesRemove.userErrors.length > 0) {
     throw new Error(data.cartLinesRemove.userErrors.map((e) => e.message).join("; "));

@@ -47,13 +47,14 @@ function createTestD1(): D1Database {
 }
 
 describe("OpenShop routes (real SQLite + schema.sql)", () => {
-  it("runs full public storefront + cart + demo checkout + admin flow", async () => {
+  it("runs public storefront before admin without tenant split-brain, caches catalog, and enforces admin gates", async () => {
     const DB = createTestD1();
     const env = { DB };
 
-    // 1. Public bootstrap seeds 4 collections & 8 products in demo mode
+    // 1. Public visitor hits bootstrap before any admin opens the app
     const bootRes = await app.request("/api/public/store/bootstrap", {}, env);
     expect(bootRes.status).toBe(200);
+    expect(bootRes.headers.get("Cache-Control")).toContain("max-age=30");
     const boot = (await bootRes.json()) as {
       mode: string;
       storeName: string;
@@ -62,9 +63,10 @@ describe("OpenShop routes (real SQLite + schema.sql)", () => {
     expect(boot.mode).toBe("demo");
     expect(boot.collections).toHaveLength(4);
 
-    // 2. Public products + search + detail
+    // 2. Public products + detail
     const listRes = await app.request("/api/public/store/products", {}, env);
     expect(listRes.status).toBe(200);
+    expect(listRes.headers.get("Cache-Control")).toContain("max-age=30");
     const list = (await listRes.json()) as { products: { handle: string; variants: { id: string }[] }[] };
     expect(list.products).toHaveLength(8);
 
@@ -137,12 +139,12 @@ describe("OpenShop routes (real SQLite + schema.sql)", () => {
     expect(checkout.mode).toBe("demo");
     expect(checkout.order.subtotalCents).toBe(29400);
 
-    // 5. Admin perimeter checks
+    // 5. Admin with a real org ID sees the exact same catalog and order (zero split-brain)
     const unauthOverview = await app.request("/api/overview", {}, env);
     expect(unauthOverview.status).toBe(401);
 
     const authHeaders = {
-      "X-Clawnify-Org-Id": "default",
+      "X-Clawnify-Org-Id": "org-real-999",
       "X-Clawnify-Caller": "user",
       "X-Clawnify-User-Id": "user-1",
       "X-Clawnify-User-Role": "member",
@@ -167,19 +169,20 @@ describe("OpenShop routes (real SQLite + schema.sql)", () => {
     expect(memberPut.status).toBe(403);
 
     // Admin can update settings and token is masked on read
+    const adminHeaders = {
+      ...authHeaders,
+      "X-Clawnify-User-Role": "admin",
+      "Content-Type": "application/json",
+    };
     const adminPut = await app.request(
       "/api/settings",
       {
         method: "PUT",
-        headers: {
-          ...authHeaders,
-          "X-Clawnify-User-Role": "admin",
-          "Content-Type": "application/json",
-        },
+        headers: adminHeaders,
         body: JSON.stringify({
           storeName: "Vercel Supply",
           shopifyDomain: "vercel-supply",
-          shopifyStorefrontToken: "shpat_1234567890abcd",
+          shopifyStorefrontToken: "pub_1234567890abcd",
         }),
       },
       env,
@@ -189,11 +192,38 @@ describe("OpenShop routes (real SQLite + schema.sql)", () => {
       storeName: string;
       shopifyDomain: string;
       mode: string;
+      tokenSource: string;
       tokenPreview: string;
     };
     expect(updated.storeName).toBe("Vercel Supply");
     expect(updated.shopifyDomain).toBe("vercel-supply.myshopify.com");
     expect(updated.mode).toBe("shopify");
-    expect(updated.tokenPreview).toBe("shpat_••••abcd");
+    expect(updated.tokenSource).toBe("db");
+    expect(updated.tokenPreview).toBe("pub_12••••abcd");
+
+    // Disconnecting Shopify works even when env fallback credentials are set
+    const envWithFallback = {
+      DB,
+      SHOPIFY_STORE_DOMAIN: "env-shop.myshopify.com",
+      SHOPIFY_STOREFRONT_TOKEN: "env_token_secret",
+    };
+    const disconnectRes = await app.request(
+      "/api/settings",
+      {
+        method: "PUT",
+        headers: adminHeaders,
+        body: JSON.stringify({ clearToken: true }),
+      },
+      envWithFallback,
+    );
+    expect(disconnectRes.status).toBe(200);
+    const disconnected = (await disconnectRes.json()) as {
+      mode: string;
+      hasToken: boolean;
+      tokenSource: string;
+    };
+    expect(disconnected.mode).toBe("demo");
+    expect(disconnected.hasToken).toBe(false);
+    expect(disconnected.tokenSource).toBe("none");
   });
 });

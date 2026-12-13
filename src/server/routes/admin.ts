@@ -1,6 +1,6 @@
 import { createRoute, hasRole, orgId, z } from "@clawnify/app";
 import { run } from "../db.js";
-import { ErrorSchema, fail, now, ok, OkSchema, slugify, uid, type App } from "../env.js";
+import { fail, now, ok, OkSchema, slugify, uid, type App } from "../env.js";
 import {
   fetchShopifyCollections,
   fetchShopifyProducts,
@@ -30,6 +30,7 @@ const SettingsViewSchema = z
     shopifyDomain: z.string(),
     hasToken: z.boolean(),
     tokenPreview: z.string(),
+    tokenSource: z.enum(["db", "env", "none"]),
     mode: z.enum(["shopify", "demo"]),
     freeShippingThresholdCents: z.number(),
     currency: z.string(),
@@ -89,19 +90,18 @@ export function registerAdmin(app: App) {
       },
     }),
     async (c) => {
-      const org = orgId(c);
-      if (!org) return c.json({ error: "Unauthorized" }, 401);
+      if (!orgId(c)) return c.json({ error: "Unauthorized" }, 401);
 
-      const settings = await getSettings(org, c.env);
+      const settings = await getSettings(c.env);
       const live = isShopifyConfigured(settings);
       const [collections, products, orders] = await Promise.all([
         live
           ? fetchShopifyCollections(settings.shopifyDomain, settings.shopifyStorefrontToken).catch(() => [])
-          : listDemoCollections(org),
+          : listDemoCollections(),
         live
           ? fetchShopifyProducts(settings.shopifyDomain, settings.shopifyStorefrontToken, { limit: 50 }).catch(() => [])
-          : listDemoProducts(org),
-        listDemoOrders(org),
+          : listDemoProducts(),
+        listDemoOrders(),
       ]);
 
       return c.json(
@@ -131,10 +131,9 @@ export function registerAdmin(app: App) {
       },
     }),
     async (c) => {
-      const org = orgId(c);
-      if (!org) return c.json({ error: "Unauthorized" }, 401);
+      if (!orgId(c)) return c.json({ error: "Unauthorized" }, 401);
 
-      const s = await getSettings(org, c.env);
+      const s = await getSettings(c.env);
       const live = isShopifyConfigured(s);
       return c.json(
         {
@@ -144,6 +143,7 @@ export function registerAdmin(app: App) {
           shopifyDomain: s.shopifyDomain,
           hasToken: Boolean(s.shopifyStorefrontToken),
           tokenPreview: maskToken(s.shopifyStorefrontToken),
+          tokenSource: s.tokenSource,
           mode: (live ? "shopify" : "demo") as "shopify" | "demo",
           freeShippingThresholdCents: s.freeShippingThresholdCents,
           currency: s.currency,
@@ -167,25 +167,31 @@ export function registerAdmin(app: App) {
       },
     }),
     async (c) => {
-      const org = orgId(c);
-      if (!org) return c.json({ error: "Unauthorized" }, 401);
+      if (!orgId(c)) return c.json({ error: "Unauthorized" }, 401);
       if (!hasRole(c, "admin")) {
         return c.json({ error: "Only admins can update store settings." }, 403);
       }
 
       const body = c.req.valid("json");
-      const current = await getSettings(org, c.env);
+      const current = await getSettings(c.env);
 
-      const nextDomain =
+      let nextDomain =
         body.shopifyDomain !== undefined
           ? normalizeShopifyDomain(body.shopifyDomain)
           : current.shopifyDomain;
 
-      let nextToken = current.shopifyStorefrontToken;
+      let nextToken = current.tokenSource === "db" ? current.shopifyStorefrontToken : "";
+      let nextDisabled = current.shopifyDisabled;
+
       if (body.clearToken) {
+        nextDomain = "";
         nextToken = "";
+        nextDisabled = true;
       } else if (body.shopifyStorefrontToken !== undefined && body.shopifyStorefrontToken.trim()) {
         nextToken = body.shopifyStorefrontToken.trim();
+        nextDisabled = false;
+      } else if (body.shopifyDomain !== undefined && nextDomain) {
+        nextDisabled = false;
       }
 
       await run(
@@ -195,26 +201,27 @@ export function registerAdmin(app: App) {
           announcement = ?,
           shopify_domain = ?,
           shopify_storefront_token = ?,
+          shopify_disabled = ?,
           free_shipping_threshold_cents = ?,
           currency = ?,
           featured_collection = ?,
           updated_at = ?
-        WHERE org_id = ?`,
+        WHERE id = 1`,
         [
           body.storeName ?? current.storeName,
           body.tagline ?? current.tagline,
           body.announcement ?? current.announcement,
           nextDomain,
           nextToken,
+          nextDisabled ? 1 : 0,
           body.freeShippingThresholdCents ?? current.freeShippingThresholdCents,
           (body.currency ?? current.currency).toUpperCase(),
           body.featuredCollection ?? current.featuredCollection,
           now(),
-          org,
         ],
       );
 
-      const updated = await getSettings(org, c.env);
+      const updated = await getSettings(c.env);
       const live = isShopifyConfigured(updated);
       return c.json(
         {
@@ -224,6 +231,7 @@ export function registerAdmin(app: App) {
           shopifyDomain: updated.shopifyDomain,
           hasToken: Boolean(updated.shopifyStorefrontToken),
           tokenPreview: maskToken(updated.shopifyStorefrontToken),
+          tokenSource: updated.tokenSource,
           mode: (live ? "shopify" : "demo") as "shopify" | "demo",
           freeShippingThresholdCents: updated.freeShippingThresholdCents,
           currency: updated.currency,
@@ -267,14 +275,13 @@ export function registerAdmin(app: App) {
       },
     }),
     async (c) => {
-      const org = orgId(c);
-      if (!org) return c.json({ error: "Unauthorized" }, 401);
+      if (!orgId(c)) return c.json({ error: "Unauthorized" }, 401);
       if (!hasRole(c, "admin")) {
         return c.json({ error: "Only admins can test Shopify credentials." }, 403);
       }
 
       const body = c.req.valid("json");
-      const current = await getSettings(org, c.env);
+      const current = await getSettings(c.env);
       const domain = normalizeShopifyDomain(body.shopifyDomain || current.shopifyDomain);
       const token = (body.shopifyStorefrontToken || current.shopifyStorefrontToken).trim();
 
@@ -309,21 +316,23 @@ export function registerAdmin(app: App) {
       },
     }),
     async (c) => {
-      const org = orgId(c);
-      if (!org) return c.json({ error: "Unauthorized" }, 401);
+      if (!orgId(c)) return c.json({ error: "Unauthorized" }, 401);
 
-      const settings = await getSettings(org, c.env);
+      const settings = await getSettings(c.env);
       const live = isShopifyConfigured(settings);
       const [collections, products] = await Promise.all([
         live
           ? fetchShopifyCollections(settings.shopifyDomain, settings.shopifyStorefrontToken)
-          : listDemoCollections(org),
+          : listDemoCollections(),
         live
           ? fetchShopifyProducts(settings.shopifyDomain, settings.shopifyStorefrontToken, { limit: 50 })
-          : listDemoProducts(org),
+          : listDemoProducts(),
       ]);
 
-      return c.json({ mode: (live ? "shopify" : "demo") as "shopify" | "demo", collections, products }, 200);
+      return c.json(
+        { mode: (live ? "shopify" : "demo") as "shopify" | "demo", collections, products },
+        200,
+      );
     },
   );
 
@@ -339,8 +348,7 @@ export function registerAdmin(app: App) {
       },
     }),
     async (c) => {
-      const org = orgId(c);
-      if (!org) return c.json({ error: "Unauthorized" }, 401);
+      if (!orgId(c)) return c.json({ error: "Unauthorized" }, 401);
 
       const body = c.req.valid("json");
       const id = uid();
@@ -358,13 +366,12 @@ export function registerAdmin(app: App) {
 
       await run(
         `INSERT INTO demo_products (
-          id, org_id, handle, title, description, collection_handle,
+          id, handle, title, description, collection_handle,
           price_cents, compare_at_cents, currency, badge, image_url,
           variants_json, in_stock, featured, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'USD', ?, ?, ?, 1, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'USD', ?, ?, ?, 1, ?, ?)`,
         [
           id,
-          org,
           handle,
           body.title,
           body.description ?? "",
@@ -395,11 +402,10 @@ export function registerAdmin(app: App) {
       },
     }),
     async (c) => {
-      const org = orgId(c);
-      if (!org) return c.json({ error: "Unauthorized" }, 401);
+      if (!orgId(c)) return c.json({ error: "Unauthorized" }, 401);
 
       const { id } = c.req.valid("param");
-      await run("DELETE FROM demo_products WHERE id = ? AND org_id = ?", [id, org]);
+      await run("DELETE FROM demo_products WHERE id = ?", [id]);
       return c.json({ ok: true }, 200);
     },
   );
@@ -432,9 +438,8 @@ export function registerAdmin(app: App) {
       },
     }),
     async (c) => {
-      const org = orgId(c);
-      if (!org) return c.json({ error: "Unauthorized" }, 401);
-      const orders = await listDemoOrders(org);
+      if (!orgId(c)) return c.json({ error: "Unauthorized" }, 401);
+      const orders = await listDemoOrders();
       return c.json({ orders }, 200);
     },
   );

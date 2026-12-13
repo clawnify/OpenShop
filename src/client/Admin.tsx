@@ -583,15 +583,22 @@ export function Admin({ path, onNavigate }: AdminProps) {
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-foreground mb-1">
-                      Storefront API access token
+                      Storefront API public access token
                     </label>
                     <input
                       type="password"
                       value={shopifyToken}
                       onChange={(e) => setShopifyToken(e.target.value)}
-                      placeholder={settings?.hasToken ? settings.tokenPreview : "Enter Storefront access token"}
+                      placeholder={
+                        settings?.hasToken
+                          ? `${settings.tokenPreview} (${settings.tokenSource === "env" ? "from env" : "saved"})`
+                          : "Public Storefront token (or set SHOPIFY_STOREFRONT_TOKEN in env)"
+                      }
                       className="w-full h-9 px-3 rounded-sm border border-border bg-background text-sm font-mono"
                     />
+                    <p className="text-xs text-faint mt-1">
+                      Use Shopify&apos;s public Storefront token here. Keep private delegate tokens (shpat_…) in Environment Variables.
+                    </p>
                   </div>
                 </div>
 

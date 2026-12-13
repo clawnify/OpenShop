@@ -83,6 +83,7 @@ export interface SettingsView {
   shopifyDomain: string;
   hasToken: boolean;
   tokenPreview: string;
+  tokenSource: "db" | "env" | "none";
   mode: "shopify" | "demo";
   freeShippingThresholdCents: number;
   currency: string;

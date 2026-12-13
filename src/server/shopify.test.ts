@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  SHOPIFY_API_VERSION,
   createShopifyCart,
   fetchShopifyProducts,
   normalizeShopifyDomain,
@@ -18,7 +19,7 @@ describe("normalizeShopifyDomain", () => {
 });
 
 describe("Shopify Storefront GraphQL client", () => {
-  it("tests connection and parses shop metadata", async () => {
+  it("uses 2026-10 and public access token header for public tokens", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -33,15 +34,45 @@ describe("Shopify Storefront GraphQL client", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const res = await testShopifyConnection("acme-supply", "shpat_test_token");
+    const res = await testShopifyConnection("acme-supply", "pub_storefront_token");
+    expect(SHOPIFY_API_VERSION).toBe("2026-10");
     expect(res.name).toBe("Acme Supply");
     expect(res.currencyCode).toBe("USD");
     expect(fetchMock).toHaveBeenCalledWith(
-      "https://acme-supply.myshopify.com/api/2025-01/graphql.json",
+      "https://acme-supply.myshopify.com/api/2026-10/graphql.json",
       expect.objectContaining({
         method: "POST",
         headers: expect.objectContaining({
-          "X-Shopify-Storefront-Access-Token": "shpat_test_token",
+          "X-Shopify-Storefront-Access-Token": "pub_storefront_token",
+        }),
+      }),
+    );
+
+    vi.unstubAllGlobals();
+  });
+
+  it("uses private token header and buyer IP for shpat_ delegate tokens", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        data: {
+          shop: {
+            name: "Acme Private",
+            primaryDomain: { url: "https://acme-supply.myshopify.com" },
+            paymentSettings: { currencyCode: "EUR" },
+          },
+        },
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await testShopifyConnection("acme-supply", "shpat_private_token", "203.0.113.10");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://acme-supply.myshopify.com/api/2026-10/graphql.json",
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          "Shopify-Storefront-Private-Token": "shpat_private_token",
+          "Shopify-Storefront-Buyer-IP": "203.0.113.10",
         }),
       }),
     );
@@ -85,7 +116,7 @@ describe("Shopify Storefront GraphQL client", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const products = await fetchShopifyProducts("acme-supply", "token");
+    const products = await fetchShopifyProducts("acme-supply", "pub_token");
     expect(products).toHaveLength(1);
     expect(products[0].priceCents).toBe(9800);
     expect(products[0].featured).toBe(true);
@@ -133,7 +164,7 @@ describe("Shopify Storefront GraphQL client", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const cart = await createShopifyCart("acme-supply", "token", [
+    const cart = await createShopifyCart("acme-supply", "pub_token", [
       { merchandiseId: "gid://shopify/ProductVariant/11", quantity: 2 },
     ]);
     expect(cart.mode).toBe("shopify");

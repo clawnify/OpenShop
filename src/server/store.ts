@@ -10,12 +10,13 @@ import {
 } from "./shopify.js";
 
 export interface ShopSettings {
-  orgId: string;
   storeName: string;
   tagline: string;
   announcement: string;
   shopifyDomain: string;
   shopifyStorefrontToken: string;
+  tokenSource: "db" | "env" | "none";
+  shopifyDisabled: boolean;
   freeShippingThresholdCents: number;
   currency: string;
   featuredCollection: string;
@@ -23,12 +24,13 @@ export interface ShopSettings {
 }
 
 interface SettingsRow {
-  org_id: string;
+  id: number;
   store_name: string;
   tagline: string;
   announcement: string;
   shopify_domain: string;
   shopify_storefront_token: string;
+  shopify_disabled: number;
   free_shipping_threshold_cents: number;
   currency: string;
   featured_collection: string;
@@ -37,7 +39,6 @@ interface SettingsRow {
 
 interface ProductRow {
   id: string;
-  org_id: string;
   handle: string;
   title: string;
   description: string;
@@ -54,7 +55,6 @@ interface ProductRow {
 
 interface CollectionRow {
   id: string;
-  org_id: string;
   handle: string;
   title: string;
   description: string;
@@ -74,66 +74,59 @@ export interface DemoOrder {
 }
 
 export function isShopifyConfigured(settings: ShopSettings): boolean {
-  return Boolean(
-    normalizeShopifyDomain(settings.shopifyDomain) && settings.shopifyStorefrontToken.trim(),
+  return (
+    !settings.shopifyDisabled &&
+    Boolean(normalizeShopifyDomain(settings.shopifyDomain) && settings.shopifyStorefrontToken.trim())
   );
 }
 
-export async function resolvePublicOrgId(env: Env["Bindings"]): Promise<string> {
-  const row = await get<{ org_id: string }>(
-    "SELECT org_id FROM shop_settings ORDER BY updated_at DESC LIMIT 1",
-    [],
-  );
-  return row?.org_id ?? "default";
-}
-
-export async function getSettings(
-  orgId: string,
-  env: Env["Bindings"],
-): Promise<ShopSettings> {
-  let row = await get<SettingsRow>(
-    "SELECT * FROM shop_settings WHERE org_id = ?",
-    [orgId],
-  );
+export async function getSettings(env: Env["Bindings"]): Promise<ShopSettings> {
+  let row = await get<SettingsRow>("SELECT * FROM shop_settings WHERE id = 1", []);
 
   if (!row) {
     const defaultDomain = normalizeShopifyDomain(env.SHOPIFY_STORE_DOMAIN ?? "");
     const timestamp = now();
     await run(
       `INSERT OR IGNORE INTO shop_settings (
-        org_id, store_name, tagline, announcement, shopify_domain,
-        shopify_storefront_token, free_shipping_threshold_cents, currency,
+        id, store_name, tagline, announcement, shopify_domain,
+        shopify_storefront_token, shopify_disabled, free_shipping_threshold_cents, currency,
         featured_collection, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (1, ?, ?, ?, ?, '', 0, 10000, 'USD', 'apparel', ?)`,
       [
-        orgId,
         "OpenShop Supply",
         "Essential objects for builders and teams.",
         "Free shipping on orders over $100 · Powered by Shopify Storefront API",
         defaultDomain,
-        "",
-        10000,
-        "USD",
-        "apparel",
         timestamp,
       ],
     );
-    row = await get<SettingsRow>("SELECT * FROM shop_settings WHERE org_id = ?", [orgId]);
+    row = await get<SettingsRow>("SELECT * FROM shop_settings WHERE id = 1", []);
   }
 
   const dbDomain = normalizeShopifyDomain(row?.shopify_domain ?? "");
   const envDomain = normalizeShopifyDomain(env.SHOPIFY_STORE_DOMAIN ?? "");
   const dbToken = (row?.shopify_storefront_token ?? "").trim();
   const envToken = (env.SHOPIFY_STOREFRONT_TOKEN ?? "").trim();
+  const shopifyDisabled = (row?.shopify_disabled ?? 0) === 1;
+
+  const effectiveToken = shopifyDisabled ? "" : dbToken || envToken;
+  const tokenSource: "db" | "env" | "none" = shopifyDisabled
+    ? "none"
+    : dbToken
+      ? "db"
+      : envToken
+        ? "env"
+        : "none";
 
   return {
-    orgId,
     storeName: row?.store_name ?? "OpenShop Supply",
     tagline: row?.tagline ?? "Essential objects for builders and teams.",
     announcement:
       row?.announcement ?? "Free shipping on orders over $100 · Powered by Shopify Storefront API",
-    shopifyDomain: dbDomain || envDomain,
-    shopifyStorefrontToken: dbToken || envToken,
+    shopifyDomain: shopifyDisabled ? "" : dbDomain || envDomain,
+    shopifyStorefrontToken: effectiveToken,
+    tokenSource,
+    shopifyDisabled,
     freeShippingThresholdCents: row?.free_shipping_threshold_cents ?? 10000,
     currency: row?.currency ?? "USD",
     featuredCollection: row?.featured_collection ?? "apparel",
@@ -255,18 +248,15 @@ const SEED_PRODUCTS = [
   },
 ];
 
-export async function ensureDemoCatalog(orgId: string): Promise<void> {
-  const existing = await get<{ cnt: number }>(
-    "SELECT COUNT(*) AS cnt FROM demo_collections WHERE org_id = ?",
-    [orgId],
-  );
+export async function ensureDemoCatalog(): Promise<void> {
+  const existing = await get<{ cnt: number }>("SELECT COUNT(*) AS cnt FROM demo_collections", []);
   if ((existing?.cnt ?? 0) > 0) return;
 
   for (const col of SEED_COLLECTIONS) {
     await run(
-      `INSERT OR IGNORE INTO demo_collections (id, org_id, handle, title, description, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [uid(), orgId, col.handle, col.title, col.description, col.sortOrder],
+      `INSERT OR IGNORE INTO demo_collections (id, handle, title, description, sort_order)
+       VALUES (?, ?, ?, ?, ?)`,
+      [uid(), col.handle, col.title, col.description, col.sortOrder],
     );
   }
 
@@ -284,20 +274,18 @@ export async function ensureDemoCatalog(orgId: string): Promise<void> {
 
     await run(
       `INSERT OR IGNORE INTO demo_products (
-        id, org_id, handle, title, description, collection_handle,
+        id, handle, title, description, collection_handle,
         price_cents, compare_at_cents, currency, badge, image_url,
         variants_json, in_stock, featured, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'USD', ?, ?, ?, 1, ?, ?)`,
       [
         prodId,
-        orgId,
         p.handle,
         p.title,
         p.description,
         p.collectionHandle,
         p.priceCents,
         p.compareAtCents,
-        "USD",
         p.badge,
         p.imageUrl,
         JSON.stringify(variants),
@@ -345,11 +333,11 @@ function mapDemoProduct(row: ProductRow): ShopProduct {
   };
 }
 
-export async function listDemoCollections(orgId: string): Promise<ShopCollection[]> {
-  await ensureDemoCatalog(orgId);
+export async function listDemoCollections(): Promise<ShopCollection[]> {
+  await ensureDemoCatalog();
   const rows = await query<CollectionRow>(
-    "SELECT id, org_id, handle, title, description, sort_order FROM demo_collections WHERE org_id = ? ORDER BY sort_order ASC",
-    [orgId],
+    "SELECT id, handle, title, description, sort_order FROM demo_collections ORDER BY sort_order ASC",
+    [],
   );
   return rows.map((r) => ({
     id: r.id,
@@ -360,12 +348,11 @@ export async function listDemoCollections(orgId: string): Promise<ShopCollection
 }
 
 export async function listDemoProducts(
-  orgId: string,
   opts: { collection?: string; query?: string } = {},
 ): Promise<ShopProduct[]> {
-  await ensureDemoCatalog(orgId);
-  const clauses = ["org_id = ?"];
-  const params: unknown[] = [orgId];
+  await ensureDemoCatalog();
+  const clauses: string[] = [];
+  const params: unknown[] = [];
 
   if (opts.collection && opts.collection !== "all") {
     clauses.push("collection_handle = ?");
@@ -377,30 +364,25 @@ export async function listDemoProducts(
     params.push(q, q);
   }
 
+  const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
   const rows = await query<ProductRow>(
-    `SELECT * FROM demo_products WHERE ${clauses.join(" AND ")} ORDER BY featured DESC, created_at ASC`,
+    `SELECT * FROM demo_products ${where} ORDER BY featured DESC, created_at ASC`,
     params,
   );
   return rows.map(mapDemoProduct);
 }
 
-export async function getDemoProductByHandle(
-  orgId: string,
-  handle: string,
-): Promise<ShopProduct | null> {
-  await ensureDemoCatalog(orgId);
-  const row = await get<ProductRow>(
-    "SELECT * FROM demo_products WHERE org_id = ? AND handle = ?",
-    [orgId, handle],
-  );
+export async function getDemoProductByHandle(handle: string): Promise<ShopProduct | null> {
+  await ensureDemoCatalog();
+  const row = await get<ProductRow>("SELECT * FROM demo_products WHERE handle = ?", [handle]);
   return row ? mapDemoProduct(row) : null;
 }
 
-export async function getOrCreateDemoCart(orgId: string, cartId?: string): Promise<ShopCart> {
+export async function getOrCreateDemoCart(cartId?: string): Promise<ShopCart> {
   if (cartId) {
     const row = await get<{ id: string; items_json: string }>(
-      "SELECT id, items_json FROM demo_carts WHERE id = ? AND org_id = ?",
-      [cartId, orgId],
+      "SELECT id, items_json FROM demo_carts WHERE id = ?",
+      [cartId],
     );
     if (row) {
       return buildDemoCart(row.id, safeParseLines(row.items_json));
@@ -408,8 +390,8 @@ export async function getOrCreateDemoCart(orgId: string, cartId?: string): Promi
   }
   const newId = uid();
   await run(
-    "INSERT INTO demo_carts (id, org_id, shopify_cart_id, items_json, updated_at) VALUES (?, ?, '', '[]', ?)",
-    [newId, orgId, now()],
+    "INSERT INTO demo_carts (id, shopify_cart_id, items_json, updated_at) VALUES (?, '', '[]', ?)",
+    [newId, now()],
   );
   return buildDemoCart(newId, []);
 }
@@ -438,13 +420,12 @@ function buildDemoCart(id: string, lines: ShopCartLine[]): ShopCart {
 }
 
 export async function addDemoCartLine(
-  orgId: string,
   cartId: string,
   variantId: string,
   quantity: number,
 ): Promise<ShopCart> {
-  const cart = await getOrCreateDemoCart(orgId, cartId);
-  const products = await listDemoProducts(orgId);
+  const cart = await getOrCreateDemoCart(cartId);
+  const products = await listDemoProducts();
 
   let matchedProduct: ShopProduct | undefined;
   let matchedVariant: ShopVariant | undefined;
@@ -484,20 +465,20 @@ export async function addDemoCartLine(
     });
   }
 
-  await run(
-    "UPDATE demo_carts SET items_json = ?, updated_at = ? WHERE id = ? AND org_id = ?",
-    [JSON.stringify(lines), now(), cart.id, orgId],
-  );
+  await run("UPDATE demo_carts SET items_json = ?, updated_at = ? WHERE id = ?", [
+    JSON.stringify(lines),
+    now(),
+    cart.id,
+  ]);
   return buildDemoCart(cart.id, lines);
 }
 
 export async function updateDemoCartLine(
-  orgId: string,
   cartId: string,
   lineId: string,
   quantity: number,
 ): Promise<ShopCart> {
-  const cart = await getOrCreateDemoCart(orgId, cartId);
+  const cart = await getOrCreateDemoCart(cartId);
   const lines =
     quantity <= 0
       ? cart.lines.filter((l) => l.id !== lineId)
@@ -507,20 +488,20 @@ export async function updateDemoCartLine(
             : l,
         );
 
-  await run(
-    "UPDATE demo_carts SET items_json = ?, updated_at = ? WHERE id = ? AND org_id = ?",
-    [JSON.stringify(lines), now(), cart.id, orgId],
-  );
+  await run("UPDATE demo_carts SET items_json = ?, updated_at = ? WHERE id = ?", [
+    JSON.stringify(lines),
+    now(),
+    cart.id,
+  ]);
   return buildDemoCart(cart.id, lines);
 }
 
 export async function createDemoOrder(
-  orgId: string,
   cartId: string,
   customerName: string,
   customerEmail: string,
 ): Promise<DemoOrder> {
-  const cart = await getOrCreateDemoCart(orgId, cartId);
+  const cart = await getOrCreateDemoCart(cartId);
   if (cart.lines.length === 0) {
     throw new Error("Cart is empty.");
   }
@@ -531,12 +512,11 @@ export async function createDemoOrder(
 
   await run(
     `INSERT INTO demo_orders (
-      id, org_id, order_number, customer_email, customer_name,
+      id, order_number, customer_email, customer_name,
       items_json, subtotal_cents, currency, status, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'confirmed', ?)`,
     [
       orderId,
-      orgId,
       orderNumber,
       customerEmail,
       customerName,
@@ -547,11 +527,10 @@ export async function createDemoOrder(
     ],
   );
 
-  // Clear the cart after order confirmation
-  await run(
-    "UPDATE demo_carts SET items_json = '[]', updated_at = ? WHERE id = ? AND org_id = ?",
-    [now(), cart.id, orgId],
-  );
+  await run("UPDATE demo_carts SET items_json = '[]', updated_at = ? WHERE id = ?", [
+    now(),
+    cart.id,
+  ]);
 
   return {
     id: orderId,
@@ -566,7 +545,7 @@ export async function createDemoOrder(
   };
 }
 
-export async function listDemoOrders(orgId: string): Promise<DemoOrder[]> {
+export async function listDemoOrders(): Promise<DemoOrder[]> {
   const rows = await query<{
     id: string;
     order_number: string;
@@ -577,10 +556,7 @@ export async function listDemoOrders(orgId: string): Promise<DemoOrder[]> {
     currency: string;
     status: string;
     created_at: string;
-  }>(
-    "SELECT * FROM demo_orders WHERE org_id = ? ORDER BY created_at DESC LIMIT 50",
-    [orgId],
-  );
+  }>("SELECT * FROM demo_orders ORDER BY created_at DESC LIMIT 50", []);
 
   return rows.map((r) => ({
     id: r.id,
