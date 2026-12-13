@@ -1,25 +1,16 @@
 # OpenShop
 
-**An editorial Shopify storefront you own.**
+**Your Shopify storefront and commerce workspace, in one deploy.**
 
 [![Deploy to Clawnify](https://app.clawnify.com/deploy-button.svg)](https://app.clawnify.com/deploy?repo=clawnify/OpenShop)
 
-An open-source app template provided by [Clawnify.com](https://clawnify.com).
+An open-source bundle provided by [Clawnify.com](https://clawnify.com).
 
-OpenShop pairs a fast React storefront inspired by `vercel.shop` with a Hono API and SQLite storage. Connect your Shopify Storefront API credentials to serve live products, collections, variants, and Shop Pay checkout — or explore immediately with the built-in 8-product demo catalog.
+OpenShop pairs an editorial Astro storefront inspired by `vercel.shop` with the apps and AI agents that run a Shopify store day to day — while Shopify Admin stays your system of record for products, inventory, taxes, and Shop Pay checkout:
 
-## What it does
-
-- **Public storefront (`/store`, `/store/products/:handle`)**: Editorial monochrome grid, collection filters, live search, variant picker, slide-over bag drawer, free-shipping progress bar, and hosted Shopify Checkout handoff.
-- **Agent-ready catalog (`/store/llms.txt`)**: Clean Markdown catalog with prices, collections, stock availability, and product links for AI shopping agents and answer engines.
-- **Built-in Demo Mode**: Seeds 4 collections and 8 developer-supply products into SQLite on first visit, with a working cart and simulated order confirmation until Shopify is connected.
-- **Store Admin (`/`, `/catalog`, `/orders`, `/settings`)**: Configure `SHOPIFY_STORE_DOMAIN` and `SHOPIFY_STOREFRONT_TOKEN`, run a live GraphQL connection test, customize branding, and manage demo products.
-
-## Run it locally
-
-```bash
-pnpm install
-pnpm dev
-```
-
-`pnpm test` runs the test suite. `pnpm typecheck` and `pnpm build` verify types and the production bundle.
+- **Website (Storefront)** — Server-rendered Astro storefront powered by the Shopify Storefront API (`2026-10`), with Schema.org product metadata, `/llms.txt` for AI shopping agents, instant bag drawer, Shop Pay checkout handoff, and a built-in demo catalog before Shopify is connected.
+- **Site chat (`OpenSiteChat`)** — Branded storefront assistant for sizing, shipping, and stock questions with human takeover.
+- **Inbox (`OpenChannels`)** — Shared customer support inbox for order and return inquiries.
+- **Newsletter (`OpenNewsletter`)** — Drop announcements, restock alerts, and customer campaigns.
+- **Studio (`OpenStudio`)** — Product photography and launch campaign visuals.
+- **Agents** — **Merchandiser** (hired on install), plus **Support** and **Creative** ready to hire in the sidebar.

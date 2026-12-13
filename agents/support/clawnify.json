@@ -1,0 +1,7 @@
+{
+  "$schema": "https://app.clawnify.com/schema/v1/clawnify.json",
+  "version": 1,
+  "name": "Support",
+  "description": "Customer support agent for OpenShop. Triages order, shipping, sizing, and return questions across Inbox and Site chat, and drafts replies for human approval.",
+  "agent": { "harness": "openclaw" }
+}

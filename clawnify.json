@@ -1,89 +1,101 @@
 {
   "$schema": "https://app.clawnify.com/schema/v1/clawnify.json",
   "version": 1,
-  "name": "Shop",
-  "description": "A fast, editorial storefront powered by the Shopify Storefront API. Browse collections, filter variants, manage a persistent cart, and hand off checkout to Shopify — with an agent-ready /store/llms.txt catalog and a built-in demo mode before you connect your store.",
+  "name": "OpenShop",
+  "description": "An open-source Shopify storefront and commerce workspace you own: your public storefront on your own domain, branded site chat, customer support inbox, drop newsletters, product studio, and a merchandiser agent that prepares every launch for your approval.",
   "icon": "icon.svg",
   "tags": [
     "ecommerce",
     "shopify",
     "storefront",
     "retail",
-    "merch"
+    "bundle"
   ],
-  "template": {
-    "displayName": "Online shop",
-    "category": "Commerce"
+  "category": "Commerce",
+  "workspace": {
+    "org": null
   },
-  "app": {
-    "framework": "react+hono",
-    "database": true,
-    "storage": false
-  },
-  "env": {
-    "optional": [
-      "SHOPIFY_STORE_DOMAIN",
-      "SHOPIFY_STOREFRONT_TOKEN"
-    ]
-  },
-  "api": {
-    "public_routes": [
+  "bundle": {
+    "website": {
+      "path": "website",
+      "title": "OpenShop",
+      "tagline": "Essential objects, powered by Shopify.",
+      "brief": "Editorial monochrome Shopify storefront inspired by vercel.shop. Keep the @local/ShopStorefront block as the primary catalog section, update the store name, tagline, announcement, and Shopify domain/public Storefront token from the merchant's deploy answers, and match the palette to their brand."
+    },
+    "apps": [
       {
-        "path": "/store",
-        "methods": [
-          "GET"
-        ]
+        "repo": "clawnify/OpenSiteChat",
+        "name": "Site chat"
       },
       {
-        "path": "/store/**",
-        "methods": [
-          "GET"
-        ]
+        "repo": "clawnify/OpenChannels",
+        "name": "Inbox"
       },
       {
-        "path": "/assets/**",
-        "methods": [
-          "GET"
-        ]
+        "repo": "clawnify/OpenNewsletter",
+        "name": "Newsletter"
       },
       {
-        "path": "/api/public/store/**",
-        "methods": [
-          "GET",
-          "POST",
-          "PATCH",
-          "DELETE",
-          "OPTIONS"
-        ]
+        "repo": "clawnify/OpenStudio",
+        "name": "Studio"
       }
     ],
-    "server_routes": [
-      "/store/llms.txt"
-    ]
-  },
-  "deploy": {
-    "subtitle": "Editorial Shopify storefront with instant cart, Shop Pay handoff, and agent-ready catalog.",
-    "prompts": [
+    "agents": [
       {
-        "key": "store_name",
-        "label": "What is your store called?",
-        "placeholder": "Acme Supply",
-        "type": "text",
+        "name": "Merchandiser",
+        "role": "Storefront drops, catalog copy, and launch campaigns",
+        "path": "agents/merchandiser",
         "required": true
       },
       {
-        "key": "shopify_domain",
-        "label": "Your Shopify store domain (optional — leave blank for demo mode)",
-        "placeholder": "acme-supply.myshopify.com",
-        "type": "text"
+        "name": "Support",
+        "role": "Triages order, shipping, and return enquiries into drafts",
+        "path": "agents/support",
+        "required": false
       },
       {
-        "key": "announcement",
-        "label": "Top announcement bar message",
-        "placeholder": "Free shipping on orders over $100",
-        "type": "text"
+        "name": "Creative",
+        "role": "Prepares product photography and launch campaign visuals",
+        "path": "agents/creative",
+        "required": false
+      }
+    ],
+    "getting_started": "docs/GETTING-STARTED.md"
+  },
+  "deploy": {
+    "title": "Deploy OpenShop",
+    "subtitle": "Your public Shopify storefront on your own domain, plus site chat, support inbox, newsletters, product studio, and a merchandiser agent.",
+    "prompts": [
+      {
+        "key": "store_name",
+        "label": "Brand or store name",
+        "type": "text",
+        "required": true,
+        "placeholder": "Northlight Supply"
+      },
+      {
+        "key": "what_you_sell",
+        "label": "What do you sell?",
+        "type": "textarea",
+        "required": true,
+        "placeholder": "e.g. Heavyweight organic apparel, ceramic drinkware, and desk objects shipped across Europe and the US"
+      },
+      {
+        "key": "shopify_domain",
+        "label": "Shopify store domain (optional — leave blank for demo mode)",
+        "type": "text",
+        "placeholder": "northlight-supply.myshopify.com"
+      },
+      {
+        "key": "currency",
+        "label": "Primary currency",
+        "type": "select",
+        "options": [
+          "USD",
+          "EUR",
+          "GBP"
+        ]
       }
     ]
-  },
-  "agent": "agent.md"
+  }
 }

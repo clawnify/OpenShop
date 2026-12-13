@@ -1,0 +1,34 @@
+{
+  "meta": {
+    "title": "Storefront",
+    "description": "Editorial Shopify storefront with instant bag drawer and Shop Pay checkout.",
+    "schemaVersion": 1
+  },
+  "root": {
+    "id": "page",
+    "type": "Frame",
+    "props": {
+      "as": "main",
+      "direction": "column",
+      "bg": "$canvas",
+      "minHeight": "100vh"
+    },
+    "children": [
+      {
+        "id": "storefront",
+        "type": "Block",
+        "props": {
+          "name": "@local/ShopStorefront",
+          "props": {
+            "storeName": "OpenShop Supply",
+            "tagline": "Essential objects for builders and teams.",
+            "announcement": "Free shipping on orders over $100 · Powered by Shopify Storefront API",
+            "shopifyDomain": "",
+            "storefrontToken": "",
+            "freeShippingThreshold": 100
+          }
+        }
+      }
+    ]
+  }
+}

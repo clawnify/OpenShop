@@ -1,0 +1,7 @@
+{
+  "$schema": "https://app.clawnify.com/schema/v1/clawnify.json",
+  "version": 1,
+  "name": "Creative",
+  "description": "Visual production agent for OpenShop. Produces product photography, lookbook shots, and launch banners in Studio for upcoming drops.",
+  "agent": { "harness": "openclaw" }
+}

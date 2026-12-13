@@ -1,0 +1,714 @@
+---
+/**
+ * Shopify Storefront block (SSR + interactive Bag drawer).
+ * Reads live products from Shopify Storefront API (2026-10) using a public
+ * Storefront access token, or falls back to a 6-item editorial demo catalog
+ * before Shopify is connected.
+ */
+export const schema = {
+  displayName: "Shopify Storefront",
+  accepts: "none",
+  fields: {
+    storeName: { type: "string", label: "Store name", default: "OpenShop Supply" },
+    tagline: { type: "string", label: "Tagline", default: "Essential objects for builders and teams." },
+    announcement: {
+      type: "string",
+      label: "Announcement bar",
+      default: "Free shipping on orders over $100 · Powered by Shopify Storefront API",
+    },
+    shopifyDomain: {
+      type: "string",
+      label: "Shopify store domain (e.g. brand.myshopify.com)",
+      default: "",
+    },
+    storefrontToken: {
+      type: "string",
+      label: "Shopify public Storefront access token",
+      default: "",
+    },
+    freeShippingThreshold: {
+      type: "number",
+      label: "Free shipping threshold",
+      default: 100,
+    },
+  },
+};
+
+interface Variant {
+  id: string;
+  title: string;
+  price: number;
+  currency: string;
+  available: boolean;
+}
+
+interface Product {
+  id: string;
+  handle: string;
+  title: string;
+  description: string;
+  collection: string;
+  badge: string;
+  image: string;
+  variants: Variant[];
+}
+
+const {
+  storeName = "OpenShop Supply",
+  tagline = "Essential objects for builders and teams.",
+  announcement = "Free shipping on orders over $100 · Powered by Shopify Storefront API",
+  shopifyDomain = "",
+  storefrontToken = "",
+  freeShippingThreshold = 100,
+} = Astro.props as {
+  storeName?: string;
+  tagline?: string;
+  announcement?: string;
+  shopifyDomain?: string;
+  storefrontToken?: string;
+  freeShippingThreshold?: number;
+};
+
+const API_VERSION = "2026-10";
+
+function normalizeDomain(raw: string): string {
+  const cleaned = raw.trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "").toLowerCase();
+  if (!cleaned) return "";
+  return cleaned.includes(".") ? cleaned : `${cleaned}.myshopify.com`;
+}
+
+const DEMO_PRODUCTS: Product[] = [
+  {
+    id: "demo-1",
+    handle: "monolith-heavyweight-hoodie",
+    title: "Monolith Heavyweight Hoodie",
+    description: "480gsm combed organic cotton fleece with double-lined hood and tonal chest mark.",
+    collection: "Apparel",
+    badge: "Featured",
+    image: "",
+    variants: [
+      { id: "demo-1-s", title: "S", price: 98, currency: "USD", available: true },
+      { id: "demo-1-m", title: "M", price: 98, currency: "USD", available: true },
+      { id: "demo-1-l", title: "L", price: 98, currency: "USD", available: true },
+      { id: "demo-1-xl", title: "XL", price: 98, currency: "USD", available: true },
+    ],
+  },
+  {
+    id: "demo-2",
+    handle: "grid-oversized-tee",
+    title: "Grid Oversized Tee",
+    description: "280gsm heavyweight jersey tee in crisp optical white with minimal geometric print.",
+    collection: "Apparel",
+    badge: "New",
+    image: "",
+    variants: [
+      { id: "demo-2-s", title: "S", price: 44, currency: "USD", available: true },
+      { id: "demo-2-m", title: "M", price: 44, currency: "USD", available: true },
+      { id: "demo-2-l", title: "L", price: 44, currency: "USD", available: true },
+    ],
+  },
+  {
+    id: "demo-3",
+    handle: "ripstop-field-tote",
+    title: "Ripstop Field Tote",
+    description: "Water-resistant 420D nylon ripstop carryall with padded 16-inch laptop sleeve.",
+    collection: "Accessories",
+    badge: "Drop",
+    image: "",
+    variants: [{ id: "demo-3-os", title: "One Size", price: 68, currency: "USD", available: true }],
+  },
+  {
+    id: "demo-4",
+    handle: "anodized-keycap-set",
+    title: "Anodized Keycap Set",
+    description: "PBT dye-sublimated monochrome keycap set with accent Esc key for Cherry MX layouts.",
+    collection: "Workspace",
+    badge: "Limited",
+    image: "",
+    variants: [{ id: "demo-4-base", title: "Base Kit", price: 64, currency: "USD", available: true }],
+  },
+  {
+    id: "demo-5",
+    handle: "matte-ceramic-mug",
+    title: "Matte Ceramic Mug",
+    description: "12oz stoneware mug finished in satin obsidian glaze with raw ceramic foot ring.",
+    collection: "Drinkware",
+    badge: "",
+    image: "",
+    variants: [{ id: "demo-5-12", title: "12 oz", price: 28, currency: "USD", available: true }],
+  },
+  {
+    id: "demo-6",
+    handle: "merino-wool-desk-mat",
+    title: "Merino Wool Desk Mat",
+    description: "4mm architectural felt desk pad with stitched perimeter and anti-slip rubber base.",
+    collection: "Workspace",
+    badge: "New",
+    image: "",
+    variants: [{ id: "demo-6-std", title: "900 × 400 mm", price: 54, currency: "USD", available: true }],
+  },
+];
+
+const host = normalizeDomain(shopifyDomain);
+const token = storefrontToken.trim();
+const isLive = Boolean(host && token);
+let products: Product[] = DEMO_PRODUCTS;
+let fetchError = "";
+
+if (isLive) {
+  try {
+    const res = await fetch(`https://${host}/api/${API_VERSION}/graphql.json`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Shopify-Storefront-Access-Token": token,
+      },
+      body: JSON.stringify({
+        query: `query StorefrontCatalog {
+          products(first: 24) {
+            nodes {
+              id handle title description tags
+              collections(first: 1) { nodes { title } }
+              featuredImage { url }
+              variants(first: 16) {
+                nodes {
+                  id title availableForSale
+                  price { amount currencyCode }
+                }
+              }
+            }
+          }
+        }`,
+      }),
+    });
+    if (res.ok) {
+      const json = (await res.json()) as {
+        data?: {
+          products?: {
+            nodes: Array<{
+              id: string;
+              handle: string;
+              title: string;
+              description: string;
+              tags?: string[];
+              collections?: { nodes: Array<{ title: string }> };
+              featuredImage?: { url: string } | null;
+              variants?: {
+                nodes: Array<{
+                  id: string;
+                  title: string;
+                  availableForSale: boolean;
+                  price: { amount: string; currencyCode: string };
+                }>;
+              };
+            }>;
+          };
+        };
+      };
+      const nodes = json.data?.products?.nodes ?? [];
+      if (nodes.length > 0) {
+        products = nodes.map((n) => ({
+          id: n.id,
+          handle: n.handle,
+          title: n.title,
+          description: n.description,
+          collection: n.collections?.nodes?.[0]?.title ?? "Catalog",
+          badge: (n.tags ?? []).find((t) => /^(new|featured|limited|drop)$/i.test(t)) ?? "",
+          image: n.featuredImage?.url ?? "",
+          variants: (n.variants?.nodes ?? []).map((v) => ({
+            id: v.id,
+            title: v.title,
+            price: Number.parseFloat(v.price.amount) || 0,
+            currency: v.price.currencyCode || "USD",
+            available: v.availableForSale,
+          })),
+        }));
+      }
+    } else {
+      fetchError = `Shopify Storefront API returned ${res.status}`;
+    }
+  } catch (err) {
+    fetchError = err instanceof Error ? err.message : "Could not reach Shopify Storefront API";
+  }
+}
+
+const collections = Array.from(new Set(products.map((p) => p.collection)));
+const featured = products[0];
+const currency = featured?.variants[0]?.currency ?? "USD";
+
+function fmt(amount: number, cur = currency): string {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: cur }).format(amount);
+}
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "ItemList",
+  name: storeName,
+  description: tagline,
+  itemListElement: products.map((p, i) => ({
+    "@type": "ListItem",
+    position: i + 1,
+    item: {
+      "@type": "Product",
+      name: p.title,
+      description: p.description,
+      image: p.image || undefined,
+      offers: {
+        "@type": "Offer",
+        priceCurrency: p.variants[0]?.currency ?? currency,
+        price: p.variants[0]?.price ?? 0,
+        availability: p.variants.some((v) => v.available)
+          ? "https://schema.org/InStock"
+          : "https://schema.org/OutOfStock",
+      },
+    },
+  })),
+};
+---
+
+<script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+
+<div
+  class="os-shop"
+  data-shopify-host={host}
+  data-shopify-token={token}
+  data-api-version={API_VERSION}
+  data-threshold={freeShippingThreshold}
+  data-currency={currency}
+>
+  {announcement && <div class="os-announcement">{announcement}</div>}
+
+  <header class="os-header">
+    <div class="os-wrap os-header-inner">
+      <div class="os-brand-group">
+        <a href="/" class="os-brand">
+          <span class="os-mark" aria-hidden="true">▲</span>
+          <span>{storeName}</span>
+        </a>
+        <nav class="os-nav" aria-label="Collections">
+          <button type="button" class="os-filter is-active" data-collection="all">All</button>
+          {collections.map((col) => (
+            <button type="button" class="os-filter" data-collection={col}>{col}</button>
+          ))}
+        </nav>
+      </div>
+      <div class="os-actions">
+        <input type="search" class="os-search" placeholder="Search catalog…" aria-label="Search products" />
+        <button type="button" class="os-bag-btn" data-open-bag>
+          Bag (<span data-bag-count>0</span>)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="os-wrap os-main">
+    {fetchError && (
+      <div class="os-notice">
+        Showing demo catalog ({fetchError}). Check your Shopify domain and public Storefront token.
+      </div>
+    )}
+
+    {featured && (
+      <section class="os-hero">
+        <div class="os-hero-copy">
+          <p class="os-eyebrow">{isLive ? "Live Shopify Store" : "Featured Drop"}</p>
+          <h1>{featured.title}</h1>
+          <p class="os-hero-desc">{featured.description}</p>
+          <div class="os-hero-cta">
+            <button
+              type="button"
+              class="os-primary-btn"
+              data-add-variant={featured.variants[0]?.id}
+              data-title={featured.title}
+              data-variant-title={featured.variants[0]?.title}
+              data-price={featured.variants[0]?.price}
+              data-image={featured.image}
+            >
+              Add to bag — {fmt(featured.variants[0]?.price ?? 0, featured.variants[0]?.currency)}
+            </button>
+          </div>
+        </div>
+        <div class="os-hero-media">
+          {featured.image ? (
+            <img src={featured.image} alt={featured.title} />
+          ) : (
+            <div class="os-placeholder" aria-hidden="true">▲</div>
+          )}
+        </div>
+      </section>
+    )}
+
+    <section class="os-grid-section">
+      <div class="os-grid-head">
+        <h2 data-grid-heading>All products</h2>
+        <span class="os-count" data-grid-count>{products.length} items</span>
+      </div>
+
+      <div class="os-grid">
+        {products.map((product) => {
+          const v0 = product.variants.find((v) => v.available) ?? product.variants[0];
+          return (
+            <article
+              class="os-card"
+              data-product-card
+              data-collection={product.collection}
+              data-search={`${product.title} ${product.description} ${product.collection}`.toLowerCase()}
+            >
+              <div class="os-card-media">
+                {product.image ? (
+                  <img src={product.image} alt={product.title} loading="lazy" />
+                ) : (
+                  <div class="os-placeholder" aria-hidden="true">▲</div>
+                )}
+                {product.badge && <span class="os-badge">{product.badge}</span>}
+              </div>
+              <div class="os-card-body">
+                <div class="os-card-title">{product.title}</div>
+                <div class="os-card-price">{fmt(v0?.price ?? 0, v0?.currency)}</div>
+                <p class="os-card-desc">{product.description}</p>
+                {product.variants.length > 1 && (
+                  <div class="os-variants" role="group" aria-label={`Options for ${product.title}`}>
+                    {product.variants.map((v, idx) => (
+                      <button
+                        type="button"
+                        class={`os-variant-pill ${idx === 0 ? "is-selected" : ""}`}
+                        disabled={!v.available}
+                        data-select-variant={v.id}
+                        data-variant-title={v.title}
+                        data-price={v.price}
+                      >
+                        {v.title}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  class="os-card-add"
+                  disabled={!v0?.available}
+                  data-add-variant={v0?.id}
+                  data-title={product.title}
+                  data-variant-title={v0?.title}
+                  data-price={v0?.price}
+                  data-image={product.image}
+                >
+                  {v0?.available ? "+ Add to bag" : "Sold out"}
+                </button>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  </main>
+
+  <footer class="os-footer">
+    <div class="os-wrap os-footer-inner">
+      <span>{storeName} · {isLive ? "Powered by Shopify Storefront API" : "Demo Catalog Mode"}</span>
+      <a href="/llms.txt">/llms.txt</a>
+    </div>
+  </footer>
+
+  <!-- Bag Drawer -->
+  <div class="os-drawer-backdrop" data-bag-drawer hidden>
+    <aside class="os-drawer" role="dialog" aria-label="Shopping bag">
+      <div class="os-drawer-head">
+        <strong>Your bag (<span data-bag-count-drawer>0</span>)</strong>
+        <button type="button" class="os-icon-btn" data-close-bag aria-label="Close bag">✕</button>
+      </div>
+      <div class="os-shipping-bar" data-shipping-msg></div>
+      <div class="os-drawer-items" data-bag-items></div>
+      <div class="os-drawer-foot">
+        <div class="os-subtotal">
+          <span>Subtotal</span>
+          <strong data-bag-subtotal>$0.00</strong>
+        </div>
+        <button type="button" class="os-primary-btn os-full" data-checkout-btn>
+          {isLive ? "Checkout with Shopify" : "Complete demo order"}
+        </button>
+        <p class="os-checkout-status" data-checkout-status></p>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<style>
+  .os-shop { font-family: var(--font-sans, Inter, system-ui, sans-serif); color: #1b1a19; background: #ffffff; min-height: 100vh; display: flex; flex-direction: column; }
+  .os-announcement { background: #1b1a19; color: #ffffff; font-size: 12px; text-align: center; padding: 8px 16px; }
+  .os-wrap { width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+  .os-header { position: sticky; top: 0; z-index: 20; background: rgba(255,255,255,0.95); backdrop-filter: blur(8px); border-bottom: 1px solid #e5e3de; }
+  .os-header-inner { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .os-brand-group { display: flex; align-items: center; gap: 20px; }
+  .os-brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; color: inherit; text-decoration: none; }
+  .os-mark { display: inline-flex; width: 24px; height: 24px; border-radius: 6px; background: #1b1a19; color: #ffffff; align-items: center; justify-content: center; font-size: 11px; }
+  .os-nav { display: flex; gap: 4px; flex-wrap: wrap; }
+  .os-filter { background: transparent; border: 0; padding: 6px 10px; border-radius: 6px; font-size: 13px; color: #646360; cursor: pointer; }
+  .os-filter.is-active, .os-filter:hover { background: #f7f7f5; color: #1b1a19; font-weight: 500; }
+  .os-actions { display: flex; align-items: center; gap: 8px; }
+  .os-search { height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid #e5e3de; font-size: 13px; width: 180px; }
+  .os-bag-btn { height: 32px; padding: 0 12px; border-radius: 6px; border: 0; background: #1b1a19; color: #ffffff; font-size: 13px; font-weight: 500; cursor: pointer; }
+  .os-main { flex: 1; padding-top: 28px; padding-bottom: 48px; }
+  .os-notice { background: #f9efdf; color: #664e27; border-radius: 8px; padding: 10px 14px; font-size: 13px; margin-bottom: 20px; }
+  .os-hero { display: grid; grid-template-columns: 1.1fr 0.9fr; border: 1px solid #e5e3de; border-radius: 12px; overflow: hidden; background: #f7f7f5; margin-bottom: 36px; }
+  .os-hero-copy { padding: 36px; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
+  .os-eyebrow { font-size: 12px; font-weight: 500; color: #646360; margin: 0; }
+  .os-hero h1 { font-size: 30px; line-height: 1.15; letter-spacing: -0.02em; margin: 0; }
+  .os-hero-desc { font-size: 14px; color: #646360; line-height: 1.55; margin: 0; max-width: 440px; }
+  .os-hero-media { background: #ffffff; border-left: 1px solid #e5e3de; min-height: 280px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .os-hero-media img { width: 100%; height: 100%; object-fit: cover; }
+  .os-primary-btn { height: 40px; padding: 0 18px; border-radius: 6px; border: 0; background: #1b1a19; color: #ffffff; font-size: 14px; font-weight: 500; cursor: pointer; }
+  .os-primary-btn:hover { background: #333130; }
+  .os-full { width: 100%; }
+  .os-grid-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 16px; }
+  .os-grid-head h2 { font-size: 17px; font-weight: 600; margin: 0; }
+  .os-count { font-size: 12px; color: #646360; font-variant-numeric: tabular-nums; }
+  .os-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 18px; }
+  .os-card { border: 1px solid #e5e3de; border-radius: 12px; overflow: hidden; background: #ffffff; display: flex; flex-direction: column; }
+  .os-card-media { position: relative; aspect-ratio: 4 / 5; background: #f7f7f5; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .os-card-media img { width: 100%; height: 100%; object-fit: cover; }
+  .os-placeholder { font-size: 36px; color: #d1cfc9; }
+  .os-badge { position: absolute; top: 10px; left: 10px; background: #ffffff; border: 1px solid #e5e3de; border-radius: 4px; padding: 2px 7px; font-size: 11px; font-weight: 500; }
+  .os-card-body { padding: 14px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .os-card-title { font-size: 14px; font-weight: 600; }
+  .os-card-price { font-size: 14px; color: #646360; font-variant-numeric: tabular-nums; }
+  .os-card-desc { font-size: 12px; color: #646360; line-height: 1.45; margin: 0; flex: 1; }
+  .os-variants { display: flex; flex-wrap: wrap; gap: 4px; }
+  .os-variant-pill { border: 1px solid #e5e3de; background: #ffffff; border-radius: 4px; padding: 3px 8px; font-size: 11px; cursor: pointer; }
+  .os-variant-pill.is-selected { background: #1b1a19; color: #ffffff; border-color: #1b1a19; }
+  .os-card-add { height: 34px; border-radius: 6px; border: 1px solid #e5e3de; background: #f7f7f5; color: #1b1a19; font-size: 13px; font-weight: 500; cursor: pointer; margin-top: 4px; }
+  .os-card-add:hover { background: #1b1a19; color: #ffffff; border-color: #1b1a19; }
+  .os-footer { border-top: 1px solid #e5e3de; background: #f7f7f5; padding: 18px 0; font-size: 12px; color: #646360; }
+  .os-footer-inner { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .os-footer a { color: #1b1a19; }
+  .os-drawer-backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(27,26,25,0.35); display: flex; justify-content: flex-end; }
+  .os-drawer-backdrop[hidden] { display: none; }
+  .os-drawer { width: 100%; max-width: 400px; background: #ffffff; height: 100%; display: flex; flex-direction: column; border-left: 1px solid #e5e3de; }
+  .os-drawer-head { padding: 16px 20px; border-bottom: 1px solid #e5e3de; display: flex; justify-content: space-between; align-items: center; }
+  .os-icon-btn { border: 0; background: transparent; cursor: pointer; font-size: 16px; color: #646360; }
+  .os-shipping-bar { background: #f7f7f5; padding: 10px 20px; font-size: 12px; color: #646360; border-bottom: 1px solid #e5e3de; }
+  .os-drawer-items { flex: 1; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
+  .os-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid #f1f1f1; font-size: 13px; }
+  .os-line-qty { display: inline-flex; align-items: center; gap: 8px; }
+  .os-line-qty button { width: 24px; height: 24px; border: 1px solid #e5e3de; background: #ffffff; border-radius: 4px; cursor: pointer; }
+  .os-drawer-foot { padding: 16px 20px; border-top: 1px solid #e5e3de; display: flex; flex-direction: column; gap: 10px; }
+  .os-subtotal { display: flex; justify-content: space-between; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .os-checkout-status { font-size: 12px; color: #2b5f3c; margin: 0; }
+  @media (max-width: 768px) {
+    .os-hero { grid-template-columns: 1fr; }
+    .os-hero-media { border-left: 0; border-top: 1px solid #e5e3de; }
+    .os-nav { display: none; }
+    .os-search { width: 120px; }
+  }
+</style>
+
+<script>
+  const root = document.querySelector(".os-shop") as HTMLElement | null;
+  if (root) {
+    const host = root.dataset.shopifyHost || "";
+    const token = root.dataset.shopifyToken || "";
+    const apiVersion = root.dataset.apiVersion || "2026-10";
+    const threshold = Number(root.dataset.threshold || "100");
+    const currency = root.dataset.currency || "USD";
+    const STORAGE_KEY = "shopos_bag_v1";
+
+    type BagItem = { variantId: string; title: string; variantTitle: string; price: number; qty: number };
+    let bag: BagItem[] = [];
+    try {
+      bag = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    } catch {
+      bag = [];
+    }
+
+    const fmt = (n: number) =>
+      new Intl.NumberFormat("en-US", { style: "currency", currency }).format(n);
+
+    const drawer = root.querySelector("[data-bag-drawer]") as HTMLElement;
+    const countEls = root.querySelectorAll("[data-bag-count], [data-bag-count-drawer]");
+    const itemsEl = root.querySelector("[data-bag-items]") as HTMLElement;
+    const subtotalEl = root.querySelector("[data-bag-subtotal]") as HTMLElement;
+    const shipEl = root.querySelector("[data-shipping-msg]") as HTMLElement;
+    const statusEl = root.querySelector("[data-checkout-status]") as HTMLElement;
+
+    function persistAndRender() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(bag));
+      const qty = bag.reduce((s, i) => s + i.qty, 0);
+      const sub = bag.reduce((s, i) => s + i.price * i.qty, 0);
+      countEls.forEach((el) => (el.textContent = String(qty)));
+      subtotalEl.textContent = fmt(sub);
+      const rem = Math.max(0, threshold - sub);
+      shipEl.textContent =
+        rem === 0
+          ? "Complimentary shipping unlocked."
+          : `Add ${fmt(rem)} more for complimentary shipping.`;
+
+      if (bag.length === 0) {
+        itemsEl.innerHTML = `<p style="color:#646360;font-size:13px;text-align:center;margin-top:40px;">Your bag is empty.</p>`;
+        return;
+      }
+
+      itemsEl.innerHTML = bag
+        .map(
+          (item, idx) => `
+          <div class="os-line">
+            <div>
+              <div style="font-weight:500;">${item.title}</div>
+              <div style="color:#646360;font-size:12px;">${item.variantTitle} · ${fmt(item.price)}</div>
+            </div>
+            <div class="os-line-qty">
+              <button type="button" data-dec="${idx}" aria-label="Decrease">−</button>
+              <span>${item.qty}</span>
+              <button type="button" data-inc="${idx}" aria-label="Increase">+</button>
+            </div>
+          </div>`,
+        )
+        .join("");
+
+      itemsEl.querySelectorAll("[data-dec]").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          const idx = Number((btn as HTMLElement).dataset.dec);
+          if (bag[idx].qty <= 1) bag.splice(idx, 1);
+          else bag[idx].qty -= 1;
+          persistAndRender();
+        }),
+      );
+      itemsEl.querySelectorAll("[data-inc]").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          const idx = Number((btn as HTMLElement).dataset.inc);
+          bag[idx].qty += 1;
+          persistAndRender();
+        }),
+      );
+    }
+
+    // Variant selection per card
+    root.querySelectorAll("[data-product-card]").forEach((card) => {
+      const addBtn = card.querySelector("[data-add-variant]") as HTMLButtonElement | null;
+      card.querySelectorAll("[data-select-variant]").forEach((pill) => {
+        pill.addEventListener("click", () => {
+          card.querySelectorAll("[data-select-variant]").forEach((p) => p.classList.remove("is-selected"));
+          pill.classList.add("is-selected");
+          const el = pill as HTMLElement;
+          if (addBtn) {
+            addBtn.dataset.addVariant = el.dataset.selectVariant || "";
+            addBtn.dataset.variantTitle = el.dataset.variantTitle || "";
+            addBtn.dataset.price = el.dataset.price || "0";
+          }
+        });
+      });
+    });
+
+    // Add to bag buttons
+    root.querySelectorAll("[data-add-variant]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const el = btn as HTMLElement;
+        const variantId = el.dataset.addVariant || "";
+        if (!variantId) return;
+        const existing = bag.find((i) => i.variantId === variantId);
+        if (existing) existing.qty += 1;
+        else {
+          bag.push({
+            variantId,
+            title: el.dataset.title || "Item",
+            variantTitle: el.dataset.variantTitle || "Standard",
+            price: Number(el.dataset.price || "0"),
+            qty: 1,
+          });
+        }
+        statusEl.textContent = "";
+        persistAndRender();
+        drawer.hidden = false;
+      });
+    });
+
+    // Collection & search filtering
+    let activeCollection = "all";
+    let searchTerm = "";
+    const cards = Array.from(root.querySelectorAll("[data-product-card]")) as HTMLElement[];
+    const heading = root.querySelector("[data-grid-heading]") as HTMLElement;
+    const count = root.querySelector("[data-grid-count]") as HTMLElement;
+
+    function applyFilter() {
+      let visible = 0;
+      for (const card of cards) {
+        const matchCol = activeCollection === "all" || card.dataset.collection === activeCollection;
+        const matchQ = !searchTerm || (card.dataset.search || "").includes(searchTerm);
+        const show = matchCol && matchQ;
+        card.style.display = show ? "" : "none";
+        if (show) visible++;
+      }
+      heading.textContent = searchTerm
+        ? `Results for "${searchTerm}"`
+        : activeCollection === "all"
+          ? "All products"
+          : activeCollection;
+      count.textContent = `${visible} items`;
+    }
+
+    root.querySelectorAll(".os-filter").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        root.querySelectorAll(".os-filter").forEach((b) => b.classList.remove("is-active"));
+        btn.classList.add("is-active");
+        activeCollection = (btn as HTMLElement).dataset.collection || "all";
+        applyFilter();
+      });
+    });
+
+    const searchInput = root.querySelector(".os-search") as HTMLInputElement | null;
+    searchInput?.addEventListener("input", () => {
+      searchTerm = searchInput.value.trim().toLowerCase();
+      applyFilter();
+    });
+
+    root.querySelector("[data-open-bag]")?.addEventListener("click", () => (drawer.hidden = false));
+    root.querySelector("[data-close-bag]")?.addEventListener("click", () => (drawer.hidden = true));
+    drawer.addEventListener("click", (e) => {
+      if (e.target === drawer) drawer.hidden = true;
+    });
+
+    // Checkout: live Shopify Storefront cartCreate -> checkoutUrl, or Demo confirmation
+    root.querySelector("[data-checkout-btn]")?.addEventListener("click", async () => {
+      if (bag.length === 0) return;
+      if (host && token) {
+        statusEl.textContent = "Creating Shopify checkout…";
+        try {
+          const res = await fetch(`https://${host}/api/${apiVersion}/graphql.json`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Shopify-Storefront-Access-Token": token,
+            },
+            body: JSON.stringify({
+              query: `mutation CartCreate($lines: [CartLineInput!]!) {
+                cartCreate(input: { lines: $lines }) {
+                  cart { checkoutUrl }
+                  userErrors { message }
+                }
+              }`,
+              variables: {
+                lines: bag.map((i) => ({ merchandiseId: i.variantId, quantity: i.qty })),
+              },
+            }),
+          });
+          const data = await res.json();
+          const url = data?.data?.cartCreate?.cart?.checkoutUrl;
+          if (url) {
+            window.location.href = url;
+            return;
+          }
+          const err = data?.data?.cartCreate?.userErrors?.[0]?.message || "Could not start Shopify checkout.";
+          statusEl.textContent = err;
+        } catch {
+          statusEl.textContent = "Could not connect to Shopify checkout.";
+        }
+        return;
+      }
+
+      const orderNum = `OS-${Math.floor(10000 + Math.random() * 90000)}`;
+      bag = [];
+      persistAndRender();
+      statusEl.textContent = `Demo order ${orderNum} placed! Connect Shopify in the site editor to enable live Shop Pay checkout.`;
+    });
+
+    persistAndRender();
+  }
+</script>

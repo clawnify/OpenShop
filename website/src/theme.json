@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "colors": {
+    "primary": "#1b1a19",
+    "ink": "#1b1a19",
+    "muted": "#646360",
+    "canvas": "#ffffff",
+    "canvas-soft": "#f7f7f5"
+  },
+  "space": {
+    "xs": 4,
+    "sm": 8,
+    "md": 16,
+    "lg": 24,
+    "xl": 32,
+    "2xl": 64
+  },
+  "radii": {
+    "sm": 4,
+    "md": 8,
+    "lg": 12,
+    "full": 9999
+  },
+  "shadows": {
+    "sm": "0 1px 2px rgba(0,0,0,0.04)",
+    "md": "0 4px 12px rgba(0,0,0,0.06)"
+  },
+  "fonts": {
+    "sans": "Inter, -apple-system, BlinkMacSystemFont, sans-serif",
+    "serif": "Inter, -apple-system, BlinkMacSystemFont, sans-serif",
+    "mono": "JetBrains Mono, ui-monospace, monospace"
+  },
+  "styles": {
+    "h1": { "font": "$sans", "size": 44, "weight": 600, "lineHeight": 1.1, "tracking": -0.025 },
+    "h2": { "font": "$sans", "size": 28, "weight": 600, "lineHeight": 1.2, "tracking": -0.015 },
+    "h3": { "font": "$sans", "size": 18, "weight": 600, "lineHeight": 1.3 },
+    "body": { "font": "$sans", "size": 15, "weight": 400, "lineHeight": 1.55 },
+    "caption": { "font": "$sans", "size": 12, "weight": 500, "lineHeight": 1.4 }
+  }
+}
