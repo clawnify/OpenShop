@@ -1,0 +1,12 @@
+[submodule "apps/open-site-chat"]
+	path = apps/open-site-chat
+	url = https://github.com/clawnify/OpenSiteChat.git
+[submodule "apps/open-channels"]
+	path = apps/open-channels
+	url = https://github.com/clawnify/OpenChannels.git
+[submodule "apps/open-newsletter"]
+	path = apps/open-newsletter
+	url = https://github.com/clawnify/OpenNewsletter.git
+[submodule "apps/open-studio"]
+	path = apps/open-studio
+	url = https://github.com/clawnify/OpenStudio.git
