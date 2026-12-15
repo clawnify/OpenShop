@@ -4,6 +4,9 @@
 [submodule "apps/open-channels"]
 	path = apps/open-channels
 	url = https://github.com/clawnify/OpenChannels.git
+[submodule "apps/open-returns"]
+	path = apps/open-returns
+	url = https://github.com/clawnify/OpenReturns.git
 [submodule "apps/open-newsletter"]
 	path = apps/open-newsletter
 	url = https://github.com/clawnify/OpenNewsletter.git

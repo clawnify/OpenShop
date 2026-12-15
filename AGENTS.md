@@ -1,6 +1,6 @@
 # OpenShop workspace
 
-This repo is a Clawnify **bundle**: a public Shopify storefront website, four
+This repo is a Clawnify **bundle**: a public Shopify storefront website, five
 app repos, and three agents that together run an online store around Shopify
 Admin. Apps are **referenced by repo** and never copied here; each keeps its
 own verification pin and update path. Layout:
@@ -21,7 +21,7 @@ own verification pin and update path. Layout:
 
 ## Editing rules
 
-- **Fix a member app upstream.** There is no copy of Site chat, Inbox,
+- **Fix a member app upstream.** There is no copy of Site chat, Inbox, Returns,
   Newsletter, or Studio here to edit. A generic improvement is a PR to its
   `clawnify/Open*` repo; re-verification advances the pin every install uses.
 - **Bundle-level work belongs here:** `website/*`, `agents/*`, `docs/`, the
@@ -38,6 +38,7 @@ member app from its repo, then the agents from this repo:
 ```bash
 clawnify deploy --from clawnify/OpenSiteChat
 clawnify deploy --from clawnify/OpenChannels
+clawnify deploy --from clawnify/OpenReturns
 clawnify deploy --from clawnify/OpenNewsletter
 clawnify deploy --from clawnify/OpenStudio
 clawnify deploy agents/merchandiser            # required
