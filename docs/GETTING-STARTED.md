@@ -5,7 +5,7 @@ offer the three choices at the end. Keep it short; they can ask for more.
 
 ---
 
-Welcome to your commerce workspace. Your public storefront website, four apps,
+Welcome to your commerce workspace. Your public storefront website, five apps,
 and I (your Merchandiser agent) are set up. Here is what each piece does:
 
 **Website (Storefront)** is your public online store on your own domain — SSR
@@ -18,6 +18,8 @@ remains your system of record for products, inventory, and orders.
 answer sizing, shipping, and stock questions — with human takeover when needed.
 
 **Inbox** brings customer emails and messages into one shared support queue.
+
+**Returns** runs your branded self-serve returns portal (`/portal`), policy rules and bonus store credit incentives, prepaid carrier labels, and warehouse inspection synced with Shopify Admin.
 
 **Newsletter** handles drop announcements, restock alerts, and customer updates.
 

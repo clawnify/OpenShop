@@ -2,7 +2,7 @@
   "$schema": "https://app.clawnify.com/schema/v1/clawnify.json",
   "version": 1,
   "name": "OpenShop",
-  "description": "An open-source Shopify storefront and commerce workspace you own: your public storefront on your own domain, branded site chat, customer support inbox, drop newsletters, product studio, and a merchandiser agent that prepares every launch for your approval.",
+  "description": "An open-source Shopify storefront and commerce workspace you own: your public storefront on your own domain, branded site chat, customer support inbox, self-serve returns portal, drop newsletters, product studio, and agents that prepare every launch and return for your approval.",
   "icon": "icon.svg",
   "tags": [
     "ecommerce",
@@ -30,6 +30,10 @@
       {
         "repo": "clawnify/OpenChannels",
         "name": "Inbox"
+      },
+      {
+        "repo": "clawnify/OpenReturns",
+        "name": "Returns"
       },
       {
         "repo": "clawnify/OpenNewsletter",
@@ -64,7 +68,7 @@
   },
   "deploy": {
     "title": "Deploy OpenShop",
-    "subtitle": "Your public Shopify storefront on your own domain, plus site chat, support inbox, newsletters, product studio, and a merchandiser agent.",
+    "subtitle": "Your public Shopify storefront on your own domain, plus site chat, support inbox, self-serve returns portal, newsletters, product studio, and a merchandiser agent.",
     "prompts": [
       {
         "key": "store_name",
