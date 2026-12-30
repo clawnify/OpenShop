@@ -168,7 +168,7 @@ if (isLive) {
         query: `query StorefrontCatalog {
           products(first: 24) {
             nodes {
-              id handle title description tags
+              id handle title description ${token ? "tags" : ""}
               collections(first: 1) { nodes { title } }
               featuredImage { url }
               variants(first: 16) {
@@ -281,7 +281,6 @@ const jsonLd = {
   data-api-version={API_VERSION}
   data-threshold={freeShippingThreshold}
   data-currency={currency}
-  data-catalog-error={fetchError || undefined}
 >
   {announcement && <div class="os-announcement">{announcement}</div>}
 
@@ -665,6 +664,7 @@ const jsonLd = {
     const count = root.querySelector("[data-grid-count]") as HTMLElement;
     const hero = root.querySelector("[data-hero]") as HTMLElement | null;
     const gridSection = root.querySelector("[data-grid-section]") as HTMLElement;
+    const header = root.querySelector(".os-header") as HTMLElement;
     const noMatch = root.querySelector("[data-no-match]") as HTMLElement;
 
     function applyFilter() {
@@ -685,7 +685,7 @@ const jsonLd = {
       noMatch.hidden = visible > 0;
       // Results take the hero's place, so choosing or typing shows them at once.
       if (hero) hero.hidden = searchTerm !== "" || activeCollection !== "all";
-      if (gridSection.getBoundingClientRect().top < 0) gridSection.scrollIntoView({ block: "start" });
+      if (gridSection.getBoundingClientRect().top < header.getBoundingClientRect().bottom) gridSection.scrollIntoView({ block: "start" });
     }
 
     root.querySelectorAll(".os-filter").forEach((btn) => {
