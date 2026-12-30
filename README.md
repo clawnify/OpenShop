@@ -8,7 +8,7 @@ An open-source bundle provided by [Clawnify.com](https://clawnify.com).
 
 OpenShop pairs an editorial Astro storefront inspired by `vercel.shop` with the apps and AI agents that run a Shopify store day to day — while Shopify Admin stays your system of record for products, inventory, taxes, and Shop Pay checkout:
 
-- **Website (Storefront)** — Server-rendered Astro storefront powered by the Shopify Storefront API (`2026-10`), with Schema.org product metadata, `/llms.txt` for AI shopping agents, instant bag drawer, Shop Pay checkout handoff, and a built-in demo catalog before Shopify is connected.
+- **Website (Storefront)** — Server-rendered Astro storefront powered by the Shopify Storefront API (`2026-10`), with Schema.org product metadata, `/llms.txt` for AI shopping agents, instant bag drawer, Shop Pay checkout handoff, and a built-in sample catalog (with AI-generated product photos) until your store is connected. Your Shopify domain is enough to connect it; if Shopify is ever unreachable, shoppers see that the catalog is unavailable, never sample products.
 - **Site chat (`OpenSiteChat`)** — Branded storefront assistant for sizing, shipping, and stock questions with human takeover.
 - **Inbox (`OpenChannels`)** — Shared customer support inbox for order and return inquiries.
 - **Returns (`OpenReturns`)** — Branded self-serve shopper returns portal (`/portal`), bonus store credit and exchange policy engine, prepaid EasyPost/Shippo labels, warehouse inspection, and chargeback evidence packets synced with Shopify Admin.
