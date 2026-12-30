@@ -20,9 +20,9 @@
         "props": {
           "name": "@local/ShopStorefront",
           "props": {
-            "storeName": "OpenShop Supply",
+            "storeName": "Northlight Supply",
             "tagline": "Essential objects for builders and teams.",
-            "announcement": "Free shipping on orders over $100 · Powered by Shopify Storefront API",
+            "announcement": "Free shipping on orders over $100",
             "shopifyDomain": "",
             "storefrontToken": "",
             "freeShippingThreshold": 100

@@ -10,12 +10,12 @@ export const schema = {
   displayName: "Shopify Storefront",
   accepts: "none",
   fields: {
-    storeName: { type: "string", label: "Store name", default: "OpenShop Supply" },
+    storeName: { type: "string", label: "Store name", default: "Northlight Supply" },
     tagline: { type: "string", label: "Tagline", default: "Essential objects for builders and teams." },
     announcement: {
       type: "string",
       label: "Announcement bar",
-      default: "Free shipping on orders over $100 · Powered by Shopify Storefront API",
+      default: "Free shipping on orders over $100",
     },
     shopifyDomain: {
       type: "string",
@@ -55,9 +55,9 @@ interface Product {
 }
 
 const {
-  storeName = "OpenShop Supply",
+  storeName = "Northlight Supply",
   tagline = "Essential objects for builders and teams.",
-  announcement = "Free shipping on orders over $100 · Powered by Shopify Storefront API",
+  announcement = "Free shipping on orders over $100",
   shopifyDomain = "",
   storefrontToken = "",
   freeShippingThreshold = 100,
@@ -456,7 +456,7 @@ const jsonLd = {
 </div>
 
 <style>
-  .os-shop { font-family: var(--font-sans, Inter, system-ui, sans-serif); color: #1b1a19; background: #ffffff; min-height: 100vh; display: flex; flex-direction: column; }
+  .os-shop { font-family: var(--clw-font-sans, Inter, system-ui, sans-serif); color: #1b1a19; background: #ffffff; min-height: 100vh; display: flex; flex-direction: column; }
   .os-announcement { background: #1b1a19; color: #ffffff; font-size: 12px; text-align: center; padding: 8px 16px; }
   .os-wrap { width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 20px; }
   .os-header { position: sticky; top: 0; z-index: 20; background: rgba(255,255,255,0.95); backdrop-filter: blur(8px); border-bottom: 1px solid #e5e3de; }
@@ -477,7 +477,7 @@ const jsonLd = {
   .os-hero { display: grid; grid-template-columns: 1.1fr 0.9fr; border: 1px solid #e5e3de; border-radius: 12px; overflow: hidden; background: #f7f7f5; margin-bottom: 36px; }
   .os-hero-copy { padding: 36px; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
   .os-eyebrow { font-size: 12px; font-weight: 500; color: #646360; margin: 0; }
-  .os-hero h1 { font-size: 30px; line-height: 1.15; letter-spacing: -0.02em; margin: 0; }
+  .os-hero h1 { font-size: 30px; font-weight: 600; line-height: 1.15; letter-spacing: -0.02em; margin: 0; }
   .os-hero-desc { font-size: 14px; color: #646360; line-height: 1.55; margin: 0; max-width: 440px; }
   .os-hero-media { background: #ffffff; border-left: 1px solid #e5e3de; position: relative; min-height: 420px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
   .os-hero-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
@@ -707,6 +707,9 @@ const jsonLd = {
     root.querySelector("[data-close-bag]")?.addEventListener("click", () => (drawer.hidden = true));
     drawer.addEventListener("click", (e) => {
       if (e.target === drawer) drawer.hidden = true;
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") drawer.hidden = true;
     });
 
     // Checkout: live Shopify Storefront cartCreate -> checkoutUrl, or Demo confirmation
