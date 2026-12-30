@@ -27,6 +27,6 @@ answer sizing, shipping, and stock questions — with human takeover when needed
 
 Where would you like to start?
 
-- **Connect my Shopify store** (domain + public Storefront API token on the storefront)
+- **Connect my Shopify store** (its domain on the storefront; add the public Storefront API token to show product badges)
 - **Customize the storefront** (brand colors, hero drop, announcement bar, custom domain)
 - **Prepare a product launch** (studio visuals, storefront update, and launch newsletter draft)
