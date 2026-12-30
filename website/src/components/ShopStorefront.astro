@@ -271,8 +271,8 @@ const jsonLd = {
 };
 ---
 
-{/* Only what a shopper can buy: never the sample products. */}
-{isLive && products.length > 0 && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
+{/* Only what a shopper can buy: never the sample products. "<" is escaped so a product name cannot close the script. */}
+{isLive && products.length > 0 && <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replace(/</g, "\\u003c")} />}
 
 <div
   class="os-shop"
