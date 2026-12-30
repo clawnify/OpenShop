@@ -292,15 +292,17 @@ const jsonLd = {
           <span class="os-mark" aria-hidden="true">▲</span>
           <span>{storeName}</span>
         </a>
-        <nav class="os-nav" aria-label="Collections">
-          <button type="button" class="os-filter is-active" data-collection="all">All</button>
-          {collections.map((col) => (
-            <button type="button" class="os-filter" data-collection={col}>{col}</button>
-          ))}
-        </nav>
+        {products.length > 0 && (
+          <nav class="os-nav" aria-label="Collections">
+            <button type="button" class="os-filter is-active" data-collection="all">All</button>
+            {collections.map((col) => (
+              <button type="button" class="os-filter" data-collection={col}>{col}</button>
+            ))}
+          </nav>
+        )}
       </div>
       <div class="os-actions">
-        <input type="search" class="os-search" placeholder="Search catalog…" aria-label="Search products" />
+        {products.length > 0 && <input type="search" class="os-search" placeholder="Search" aria-label="Search products" />}
         <button type="button" class="os-bag-btn" data-open-bag>
           Bag (<span data-bag-count>0</span>)
         </button>
@@ -317,7 +319,7 @@ const jsonLd = {
     )}
 
     {featured && (
-      <section class="os-hero">
+      <section class="os-hero" data-hero>
         <div class="os-hero-copy">
           <p class="os-eyebrow">{isLive ? "Live Shopify Store" : "Featured Drop"}</p>
           <h1>{featured.title}</h1>
@@ -346,10 +348,10 @@ const jsonLd = {
       </section>
     )}
 
-    <section class="os-grid-section" hidden={products.length === 0}>
+    <section class="os-grid-section" data-grid-section hidden={products.length === 0}>
       <div class="os-grid-head">
         <h2 data-grid-heading>All products</h2>
-        <span class="os-count" data-grid-count>{products.length} items</span>
+        <span class="os-count" data-grid-count>{products.length} {products.length === 1 ? "item" : "items"}</span>
       </div>
 
       <div class="os-grid">
@@ -407,6 +409,7 @@ const jsonLd = {
           );
         })}
       </div>
+      <p class="os-no-match" data-no-match role="status" hidden>No products match. Try another word or collection.</p>
     </section>
   </main>
 
@@ -426,6 +429,19 @@ const jsonLd = {
       </div>
       <div class="os-shipping-bar" data-shipping-msg></div>
       <div class="os-drawer-items" data-bag-items></div>
+      <template data-bag-line>
+        <div class="os-line">
+          <div class="os-line-copy">
+            <div class="os-line-title" data-line-title></div>
+            <div class="os-line-meta" data-line-meta></div>
+          </div>
+          <div class="os-line-qty">
+            <button type="button" data-dec aria-label="Decrease">−</button>
+            <span data-line-qty></span>
+            <button type="button" data-inc aria-label="Increase">+</button>
+          </div>
+        </div>
+      </template>
       <div class="os-drawer-foot">
         <div class="os-subtotal">
           <span>Subtotal</span>
@@ -448,7 +464,7 @@ const jsonLd = {
   .os-header-inner { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   .os-brand-group { display: flex; align-items: center; gap: 20px; }
   .os-brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; color: inherit; text-decoration: none; }
-  .os-mark { display: inline-flex; width: 24px; height: 24px; border-radius: 6px; background: #1b1a19; color: #ffffff; align-items: center; justify-content: center; font-size: 11px; }
+  .os-mark { flex: none; display: inline-flex; width: 24px; height: 24px; border-radius: 6px; background: #1b1a19; color: #ffffff; align-items: center; justify-content: center; font-size: 11px; }
   .os-nav { display: flex; gap: 4px; flex-wrap: wrap; }
   .os-filter { background: transparent; border: 0; padding: 6px 10px; border-radius: 6px; font-size: 13px; color: #646360; cursor: pointer; }
   .os-filter.is-active, .os-filter:hover { background: #f7f7f5; color: #1b1a19; font-weight: 500; }
@@ -464,11 +480,15 @@ const jsonLd = {
   .os-eyebrow { font-size: 12px; font-weight: 500; color: #646360; margin: 0; }
   .os-hero h1 { font-size: 30px; line-height: 1.15; letter-spacing: -0.02em; margin: 0; }
   .os-hero-desc { font-size: 14px; color: #646360; line-height: 1.55; margin: 0; max-width: 440px; }
-  .os-hero-media { background: #ffffff; border-left: 1px solid #e5e3de; min-height: 280px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-  .os-hero-media img { width: 100%; height: 100%; object-fit: cover; }
+  .os-hero-media { background: #ffffff; border-left: 1px solid #e5e3de; position: relative; min-height: 420px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .os-hero-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
+  .os-hero[hidden] { display: none; }
   .os-primary-btn { height: 40px; padding: 0 18px; border-radius: 6px; border: 0; background: #1b1a19; color: #ffffff; font-size: 14px; font-weight: 500; cursor: pointer; }
   .os-primary-btn:hover { background: #333130; }
+  .os-primary-btn:disabled { background: #e5e3de; color: #646360; cursor: default; }
   .os-full { width: 100%; }
+  .os-grid-section { scroll-margin-top: 84px; }
+  .os-no-match { padding: 64px 0; text-align: center; font-size: 14px; color: #646360; margin: 0; }
   .os-grid-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 16px; }
   .os-grid-head h2 { font-size: 17px; font-weight: 600; margin: 0; }
   .os-count { font-size: 12px; color: #646360; font-variant-numeric: tabular-nums; }
@@ -498,17 +518,28 @@ const jsonLd = {
   .os-shipping-bar { background: #f7f7f5; padding: 10px 20px; font-size: 12px; color: #646360; border-bottom: 1px solid #e5e3de; }
   .os-drawer-items { flex: 1; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
   .os-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid #f1f1f1; font-size: 13px; }
-  .os-line-qty { display: inline-flex; align-items: center; gap: 8px; }
-  .os-line-qty button { width: 24px; height: 24px; border: 1px solid #e5e3de; background: #ffffff; border-radius: 4px; cursor: pointer; }
+  .os-line-copy { min-width: 0; overflow-wrap: anywhere; }
+  .os-line-title { font-weight: 500; }
+  .os-line-meta { color: #646360; font-size: 12px; margin-top: 2px; }
+  .os-line-qty { flex: none; display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+  .os-line-qty button { width: 32px; height: 32px; border: 1px solid #e5e3de; background: #ffffff; border-radius: 4px; cursor: pointer; }
   .os-drawer-foot { padding: 16px 20px; border-top: 1px solid #e5e3de; display: flex; flex-direction: column; gap: 10px; }
   .os-subtotal { display: flex; justify-content: space-between; font-size: 14px; font-variant-numeric: tabular-nums; }
   .os-checkout-status { font-size: 12px; color: #2b5f3c; margin: 0; }
   @media (max-width: 768px) {
     .os-hero { grid-template-columns: 1fr; }
-    .os-hero-media { border-left: 0; border-top: 1px solid #e5e3de; }
-    .os-nav { display: none; }
-    .os-brand { white-space: nowrap; }
-    .os-search { width: 120px; min-width: 0; }
+    .os-hero-copy { padding: 24px; }
+    .os-hero-media { border-left: 0; border-top: 1px solid #e5e3de; min-height: 340px; }
+    /* Two rows: name and bag, then search beside the collections, which scroll sideways. */
+    .os-header-inner { height: auto; flex-wrap: wrap; gap: 10px 12px; padding-top: 12px; padding-bottom: 10px; }
+    .os-brand-group, .os-actions { display: contents; }
+    .os-brand { flex: 1 1 calc(100% - 140px); min-width: 0; white-space: nowrap; }
+    .os-brand span:last-child { overflow: hidden; text-overflow: ellipsis; }
+    .os-bag-btn { order: 1; }
+    .os-search { order: 2; flex: 1 1 110px; min-width: 110px; width: 110px; }
+    .os-nav { order: 3; flex: 0 1 auto; max-width: calc(100% - 122px); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .os-filter { flex: none; }
+    .os-grid-section { scroll-margin-top: 120px; }
   }
 </style>
 
@@ -541,6 +572,8 @@ const jsonLd = {
     const subtotalEl = root.querySelector("[data-bag-subtotal]") as HTMLElement;
     const shipEl = root.querySelector("[data-shipping-msg]") as HTMLElement;
     const statusEl = root.querySelector("[data-checkout-status]") as HTMLElement;
+    const checkoutBtn = root.querySelector("[data-checkout-btn]") as HTMLButtonElement;
+    const lineTemplate = root.querySelector("[data-bag-line]") as HTMLTemplateElement;
 
     function persistAndRender() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(bag));
@@ -554,41 +587,32 @@ const jsonLd = {
           ? "Complimentary shipping unlocked."
           : `Add ${fmt(rem)} more for complimentary shipping.`;
 
+      checkoutBtn.disabled = bag.length === 0;
+
       if (bag.length === 0) {
         itemsEl.innerHTML = `<p style="color:#646360;font-size:13px;text-align:center;margin-top:40px;">Your bag is empty.</p>`;
         return;
       }
 
-      itemsEl.innerHTML = bag
-        .map(
-          (item, idx) => `
-          <div class="os-line">
-            <div>
-              <div style="font-weight:500;">${item.title}</div>
-              <div style="color:#646360;font-size:12px;">${item.variantTitle} · ${fmt(item.price)}</div>
-            </div>
-            <div class="os-line-qty">
-              <button type="button" data-dec="${idx}" aria-label="Decrease">−</button>
-              <span>${item.qty}</span>
-              <button type="button" data-inc="${idx}" aria-label="Increase">+</button>
-            </div>
-          </div>`,
-        )
-        .join("");
-
-      itemsEl.querySelectorAll("[data-dec]").forEach((btn) =>
-        btn.addEventListener("click", () => {
-          const idx = Number((btn as HTMLElement).dataset.dec);
-          if (bag[idx].qty <= 1) bag.splice(idx, 1);
-          else bag[idx].qty -= 1;
-          persistAndRender();
-        }),
-      );
-      itemsEl.querySelectorAll("[data-inc]").forEach((btn) =>
-        btn.addEventListener("click", () => {
-          const idx = Number((btn as HTMLElement).dataset.inc);
-          bag[idx].qty += 1;
-          persistAndRender();
+      // Cloned from the template in the markup, so the lines keep this block's
+      // styles, and names are set as text, never as HTML.
+      itemsEl.replaceChildren(
+        ...bag.map((item, idx) => {
+          const line = lineTemplate.content.cloneNode(true) as DocumentFragment;
+          const el = (name: string) => line.querySelector(`[${name}]`) as HTMLElement;
+          el("data-line-title").textContent = item.title;
+          el("data-line-meta").textContent = `${item.variantTitle} · ${fmt(item.price)}`;
+          el("data-line-qty").textContent = String(item.qty);
+          el("data-dec").addEventListener("click", () => {
+            if (item.qty <= 1) bag.splice(idx, 1);
+            else item.qty -= 1;
+            persistAndRender();
+          });
+          el("data-inc").addEventListener("click", () => {
+            item.qty += 1;
+            persistAndRender();
+          });
+          return line;
         }),
       );
     }
@@ -639,6 +663,9 @@ const jsonLd = {
     const cards = Array.from(root.querySelectorAll("[data-product-card]")) as HTMLElement[];
     const heading = root.querySelector("[data-grid-heading]") as HTMLElement;
     const count = root.querySelector("[data-grid-count]") as HTMLElement;
+    const hero = root.querySelector("[data-hero]") as HTMLElement | null;
+    const gridSection = root.querySelector("[data-grid-section]") as HTMLElement;
+    const noMatch = root.querySelector("[data-no-match]") as HTMLElement;
 
     function applyFilter() {
       let visible = 0;
@@ -654,7 +681,11 @@ const jsonLd = {
         : activeCollection === "all"
           ? "All products"
           : activeCollection;
-      count.textContent = `${visible} items`;
+      count.textContent = `${visible} ${visible === 1 ? "item" : "items"}`;
+      noMatch.hidden = visible > 0;
+      // Results take the hero's place, so choosing or typing shows them at once.
+      if (hero) hero.hidden = searchTerm !== "" || activeCollection !== "all";
+      if (gridSection.getBoundingClientRect().top < 0) gridSection.scrollIntoView({ block: "start" });
     }
 
     root.querySelectorAll(".os-filter").forEach((btn) => {
